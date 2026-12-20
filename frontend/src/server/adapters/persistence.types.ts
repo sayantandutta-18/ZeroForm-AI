@@ -5,7 +5,12 @@
 
 import type {
   AuditEvent,
+  ExtractionRecord,
+  ExtractionReviewStatus,
+  ImportBatch,
+  ImportBatchStatus,
   IsoTimestamp,
+  JsonObject,
   PlanLifecycleState,
   Uuid,
   WorkflowKind,
@@ -13,6 +18,26 @@ import type {
   WorkspaceVersion,
 } from "@/types";
 import type { PersistenceProvider } from "../env.ts";
+
+export interface ExtractionCorrectionEntry {
+  readonly id: Uuid;
+  readonly recordId: Uuid;
+  readonly previousStatus: ExtractionReviewStatus;
+  readonly nextStatus: ExtractionReviewStatus;
+  readonly previousPayload: JsonObject;
+  readonly nextPayload: JsonObject;
+  readonly correctedBy: Uuid;
+  readonly correctedAt: IsoTimestamp;
+}
+
+export interface TrackedExtractionRecord extends ExtractionRecord {
+  correctionHistory: readonly ExtractionCorrectionEntry[];
+}
+
+export interface WorkspaceImportProvenance {
+  readonly batches: readonly ImportBatch[];
+  readonly records: readonly TrackedExtractionRecord[];
+}
 
 export interface RepositoryContext {
   institutionId: Uuid;
@@ -127,5 +152,24 @@ export interface PersistenceAdapter {
   appendVersion(ctx: RepositoryContext, version: WorkspaceVersion): Promise<WorkspaceVersion>;
   appendAuditEvent(event: AuditEvent): Promise<AuditEvent>;
   listAuditEvents(ctx: RepositoryContext, workspaceId?: Uuid): Promise<AuditEvent[]>;
+  saveImportProvenance?(
+    ctx: RepositoryContext,
+    workspaceId: Uuid,
+    input: { batch: ImportBatch; records: readonly TrackedExtractionRecord[] }
+  ): Promise<void>;
+  getImportProvenance?(
+    ctx: RepositoryContext,
+    workspaceId: Uuid
+  ): Promise<WorkspaceImportProvenance>;
+  updateImportBatchStatus?(
+    ctx: RepositoryContext,
+    workspaceId: Uuid,
+    batchId: Uuid,
+    status: ImportBatchStatus
+  ): Promise<ImportBatch | null>;
+  saveExtractionRecord?(
+    ctx: RepositoryContext,
+    record: TrackedExtractionRecord
+  ): Promise<TrackedExtractionRecord>;
   reset(): Promise<void>;
 }

@@ -312,6 +312,14 @@ export class DocumentExtractionService {
       }
     );
 
+    if (this.repository.saveImportProvenance) {
+      await this.repository.saveImportProvenance(ctx.principal, workspace.id, {
+        batch,
+        records: boundedRecords,
+        requestId: ctx.requestId,
+      });
+    }
+
     return {
       workspaceId: updated.workspace.id,
       workspaceVersion: updated.workspace.currentVersion,
