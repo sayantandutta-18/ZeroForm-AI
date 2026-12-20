@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { WORKFLOW_MODULES } from "@/features";
+import { PRIMARY_NAV_ITEMS, WORKFLOW_NAV_ITEMS } from "@/lib/routes";
+import { Breadcrumbs } from "./Breadcrumbs";
 
 interface AppShellProps {
   appName: string;
@@ -32,62 +33,82 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileNavOpen]);
 
-  const isHomeActive = pathname === "/";
+  function isRouteActive(href: string): boolean {
+    if (href === "/") {
+      return pathname === "/";
+    }
+    return pathname === href;
+  }
 
   const navContent = (
     <nav aria-label="Primary navigation" className="flex h-full flex-col justify-between p-4">
       <div className="space-y-6">
         <div>
           <p className="px-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Workspace
+            Platform
           </p>
           <ul className="mt-2 space-y-1">
-            <li>
-              <Link
-                href="/"
-                aria-current={isHomeActive ? "page" : undefined}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  isHomeActive
-                    ? "bg-nav-hover text-white ring-1 ring-accent-bright/40"
-                    : "text-slate-200 hover:bg-nav-hover hover:text-white"
-                }`}
-              >
-                <span>Overview</span>
-                <span className="font-mono text-xs text-accent-bright">/</span>
-              </Link>
-            </li>
+            {PRIMARY_NAV_ITEMS.map((item) => {
+              const active = isRouteActive(item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-nav-hover text-white ring-1 ring-accent-bright/40"
+                        : "text-slate-200 hover:bg-nav-hover hover:text-white"
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <span className="ml-2 shrink-0 font-mono text-[11px] text-accent-bright">
+                      {item.badge}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
 
         <div>
           <p className="px-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Core Workflows (CP-10)
+            Core Workflows
           </p>
           <ul className="mt-2 space-y-1">
-            {WORKFLOW_MODULES.map((workflow) => (
-              <li key={workflow.id}>
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  title={`${workflow.title} route will be enabled in CP-10`}
-                  className="flex w-full cursor-not-allowed items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-400 opacity-75"
-                >
-                  <span className="truncate">{workflow.title}</span>
-                  <span className="ml-2 shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-300">
-                    Soon
-                  </span>
-                </button>
-              </li>
-            ))}
+            {WORKFLOW_NAV_ITEMS.map((item) => {
+              const active = isRouteActive(item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-nav-hover text-white ring-1 ring-accent-bright/40"
+                        : "text-slate-200 hover:bg-nav-hover hover:text-white"
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="ml-2 h-2 w-2 shrink-0 rounded-full bg-accent-bright"
+                      />
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>
 
       <div className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-slate-300">
-        <p className="font-semibold text-white">Shell Boundary</p>
+        <p className="font-semibold text-white">Route Navigation</p>
         <p className="mt-1 leading-relaxed text-slate-300">
-          Navigation routes unlock progressively in CP-10 without dead links.
+          All 6 entry routes are active with URL refresh and breadcrumb tracking.
         </p>
       </div>
     </nav>
@@ -137,6 +158,12 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
+            <Link
+              href="/workspace"
+              className="hidden rounded-md border border-white/15 bg-white/5 px-2.5 py-1 font-medium text-white hover:bg-nav-hover sm:inline-flex"
+            >
+              Open Workspace
+            </Link>
             <span className="rounded-full bg-white/10 px-2.5 py-1 font-medium text-slate-100">
               {demoMode ? "Local Demo Mode" : "Configured Mode"}
             </span>
@@ -184,12 +211,15 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
 
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 lg:p-8">
-            <div className="mx-auto w-full max-w-6xl">{children}</div>
+            <div className="mx-auto w-full max-w-6xl">
+              <Breadcrumbs />
+              {children}
+            </div>
           </main>
 
           <footer className="border-t border-border-subtle bg-surface px-4 py-3 text-xs text-ink-muted sm:px-6 lg:px-8">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-              <span>{appName} — Shared Application Shell (CP-09)</span>
+              <span>{appName} — Route Map &amp; Navigation (CP-10)</span>
               <span>Deterministic validation &amp; human-in-the-loop planning</span>
             </div>
           </footer>
