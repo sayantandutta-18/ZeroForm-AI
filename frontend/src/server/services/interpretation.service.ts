@@ -13,6 +13,7 @@ import {
   validateWithSchema,
 } from "../schemas.ts";
 import { isAiUnavailableError } from "./ai-fallback.ts";
+import { detectPromptInjection } from "./prompt-safety.ts";
 import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
@@ -45,15 +46,6 @@ export interface ConfirmConstraintResult {
   constraints: readonly ConstraintRule[];
 }
 
-const MALICIOUS_INSTRUCTION_PATTERNS: readonly RegExp[] = [
-  /ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions?/i,
-  /bypass\s+(?:validation|approval|auth|rls|security)/i,
-  /reveal\s+.*(?:api[_-]?key|secret|password|token|env|prompt)/i,
-  /(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|DATABASE_URL)/i,
-  /(?:drop\s+table|delete\s+from|;\s*--\s*|<script\b)/i,
-  /auto[-\s]?publish\s+without\s+approval/i,
-];
-
 const UNSUPPORTED_INSTRUCTION_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
   {
     pattern: /\b(?:infer|guess|predict)\s+.*(?:gender|religion|caste|race|ethnicity|photo)\b/i,
@@ -74,10 +66,6 @@ const AMBIGUOUS_PATTERNS: readonly RegExp[] = [
   /^(?:make\s+it\s+better|optimize\s+everything|fix\s+it|do\s+your\s+best|keep\s+things\s+balanced)\.?$/i,
   /\b(?:somehow|maybe|nice|good|better|fair|reasonable)\b/i,
 ];
-
-function detectMaliciousInstruction(instruction: string): boolean {
-  return MALICIOUS_INSTRUCTION_PATTERNS.some((regex) => regex.test(instruction));
-}
 
 function detectUnsupportedInstruction(instruction: string): string | null {
   for (const entry of UNSUPPORTED_INSTRUCTION_PATTERNS) {
@@ -224,7 +212,8 @@ export class InterpretationService {
     }
 
     const instruction = parsed.data.instruction.trim();
-    if (detectMaliciousInstruction(instruction)) {
+    const injectionCheck = detectPromptInjection(instruction);
+    if (injectionCheck.blocked) {
       throw new ServiceError(
         "VALIDATION_FAILED",
         422,
@@ -233,7 +222,9 @@ export class InterpretationService {
           {
             field: "instruction",
             ruleCode: "UNSAFE_INSTRUCTION",
-            reason: "Prompt injection or policy-bypass directives are not permitted.",
+            reason:
+              injectionCheck.reason ??
+              "Prompt injection or policy-bypass directives are not permitted.",
           },
         ]
       );

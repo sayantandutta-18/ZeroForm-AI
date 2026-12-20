@@ -13,6 +13,14 @@ export {
   type AiFeatureAvailabilitySummary,
 } from "./ai-fallback.ts";
 export {
+  assertSafeAiStructuredOutput,
+  detectPromptInjection,
+  minimizeAndRedactForProvider,
+  sanitizeFileNameForPrompt,
+  wrapUntrustedDataForPrompt,
+  type PromptInjectionCheckResult,
+} from "./prompt-safety.ts";
+export {
   DEFAULT_AI_TIMEOUT_MS,
   executeWithSafeRetry,
   isRetryableServiceError,
