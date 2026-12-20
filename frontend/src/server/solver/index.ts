@@ -150,3 +150,46 @@ export {
   type StudentModelIssueCode,
   type StudentModelValidationResult,
 } from "./student-model.ts";
+
+export {
+  STUDENT_GROUPING_ALGORITHM,
+  generateStudentGroups,
+  validateStudentArrangement,
+  type GenerateStudentGroupsOptions,
+  type GenerateStudentGroupsResult,
+  type ValidateStudentArrangementInput,
+} from "./student-grouping.ts";
+
+export {
+  buildTeacherScheduleModel,
+  createSampleTeacherScheduleInput,
+  validateTeacherScheduleModel,
+  type TeacherModelIssue,
+  type TeacherModelIssueCode,
+  type TeacherModelValidationResult,
+  type TeacherScheduleModel,
+} from "./teacher-model.ts";
+
+export {
+  TEACHER_GENERATOR_ALGORITHM,
+  generateTeacherSchedule,
+  validateTeacherSchedule,
+  type GenerateTeacherScheduleOptions,
+  type GenerateTeacherScheduleResult,
+  type ValidateTeacherScheduleInput,
+} from "./teacher-schedule.ts";
+
+export {
+  DEFAULT_MAX_ITERATIONS,
+  DEFAULT_TIMEOUT_MS,
+  benchmarkSolverWorkflow,
+  createDeterministicSolverPort,
+  extractLockedCoursePlacements,
+  extractLockedExamAllocations,
+  extractLockedStudentTeams,
+  extractLockedTeacherAssignments,
+  solveWorkflow,
+  type SolveWorkflowOptions,
+  type SolveWorkflowResult,
+  type SolverBenchmarkMetrics,
+} from "./shared-solver.ts";
