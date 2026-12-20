@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PrimitivesShowcase } from "@/components/ui/PrimitivesShowcase";
 import { ShellLoadingState } from "@/components";
 import { WORKFLOW_MODULES } from "@/features";
 import { getPublicEnv } from "@/lib/env.public";
@@ -134,6 +135,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           ))}
         </div>
       </section>
+
+      <PrimitivesShowcase />
     </div>
   );
 }
