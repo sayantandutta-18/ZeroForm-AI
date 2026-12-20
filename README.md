@@ -27,11 +27,11 @@ Multimodal Academic & Campus Operations Workspace (`CBCS Course Planner`, `Stude
    npm ci
    ```
 3. **Environment variables:**
-   - Currently, the CP-04 runtime baseline requires no environment variables to run locally.
-   - When environment variables are introduced in **CP-05 (Environment variable contract)**, copy the template before starting the app:
+   - Copy the placeholder template before starting or overriding configuration:
      ```bash
      cp .env.example .env.local
      ```
+   - Public variables (`NEXT_PUBLIC_*`) are safe for browser code; server-only secrets (`DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `SESSION_SECRET`) are validated server-side via [`frontend/src/lib/env.server.ts`](frontend/src/lib/env.server.ts) and [`frontend/src/instrumentation.ts`](frontend/src/instrumentation.ts).
    - Never commit `.env` or `.env*.local` files (ignored via [`.gitignore`](.gitignore)).
 4. **Run the development server:**
    ```bash
@@ -41,6 +41,7 @@ Multimodal Academic & Campus Operations Workspace (`CBCS Course Planner`, `Stude
 
 ## Verification Scripts (run inside `frontend/`)
 
+- `npm test` — Run unit & bundle-leakage tests (`node --test tests/*.test.ts`)
 - `npm run lint` — Run ESLint across `frontend/`
 - `npm run typecheck` — Run TypeScript strict type-checking (`tsc --noEmit`)
 - `npm run build` — Build the Next.js production bundle
