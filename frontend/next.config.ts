@@ -1,4 +1,8 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+
+const FRONTEND_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const BASE_SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -19,6 +23,7 @@ const BASE_SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  outputFileTracingRoot: FRONTEND_DIR,
   async headers() {
     return [
       {
