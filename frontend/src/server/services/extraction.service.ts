@@ -8,6 +8,12 @@ import type { ExtractionRecord, ImportBatch, Uuid } from "@/types";
 import type { WorkspaceRepository } from "../repositories/index.ts";
 import { SCHEMA_LIMITS } from "../schemas.ts";
 import { isAiUnavailableError } from "./ai-fallback.ts";
+import {
+  assertSafeDocumentBinary,
+  getLowerExtension,
+  normalizeMimeType,
+  sanitizeAndValidateFileName,
+} from "./file-security.ts";
 import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
@@ -51,54 +57,6 @@ const SUPPORTED_EXTENSIONS: Record<string, readonly string[]> = {
   ".webp": ["image/webp"],
 };
 
-function getLowerExtension(fileName: string): string {
-  const dotIndex = fileName.lastIndexOf(".");
-  return dotIndex >= 0 ? fileName.slice(dotIndex).toLowerCase() : "";
-}
-
-function hasValidMagicSignature(mimeType: string, bytes: Uint8Array): boolean {
-  if (mimeType === "application/pdf") {
-    return (
-      bytes.length >= 5 &&
-      bytes[0] === 0x25 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x44 &&
-      bytes[3] === 0x46 &&
-      bytes[4] === 0x2d
-    );
-  }
-  if (mimeType === "image/png") {
-    return (
-      bytes.length >= 8 &&
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47 &&
-      bytes[4] === 0x0d &&
-      bytes[5] === 0x0a &&
-      bytes[6] === 0x1a &&
-      bytes[7] === 0x0a
-    );
-  }
-  if (mimeType === "image/jpeg") {
-    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  }
-  if (mimeType === "image/webp") {
-    return (
-      bytes.length >= 12 &&
-      bytes[0] === 0x52 &&
-      bytes[1] === 0x49 &&
-      bytes[2] === 0x46 &&
-      bytes[3] === 0x46 &&
-      bytes[8] === 0x57 &&
-      bytes[9] === 0x45 &&
-      bytes[10] === 0x42 &&
-      bytes[11] === 0x50
-    );
-  }
-  return false;
-}
-
 export class DocumentExtractionService {
   private readonly repository: WorkspaceRepository;
   private readonly extractorPort?: DocumentExtractorPort;
@@ -121,9 +79,13 @@ export class DocumentExtractionService {
   ): Promise<DocumentExtractionResult> {
     assertServerOnlyServiceContext();
 
-    const ext = getLowerExtension(input.fileName);
+    const safeFileName = sanitizeAndValidateFileName(
+      input.fileName,
+      Object.keys(SUPPORTED_EXTENSIONS)
+    );
+    const ext = getLowerExtension(safeFileName);
     const allowedMimes = SUPPORTED_EXTENSIONS[ext];
-    const normalizedMime = input.mimeType.trim().toLowerCase();
+    const normalizedMime = normalizeMimeType(input.mimeType);
 
     if (!allowedMimes || !allowedMimes.includes(normalizedMime)) {
       throw new ServiceError(
@@ -133,32 +95,7 @@ export class DocumentExtractionService {
       );
     }
 
-    if (input.bytes.byteLength === 0) {
-      throw new ServiceError("VALIDATION_FAILED", 422, "Uploaded document cannot be empty.");
-    }
-
-    if (input.bytes.byteLength > SCHEMA_LIMITS.maxDocumentBytes) {
-      throw new ServiceError(
-        "FILE_TOO_LARGE",
-        413,
-        `Document exceeds maximum allowed size of ${SCHEMA_LIMITS.maxDocumentBytes} bytes.`
-      );
-    }
-
-    if (!hasValidMagicSignature(normalizedMime, input.bytes)) {
-      throw new ServiceError(
-        "VALIDATION_FAILED",
-        422,
-        `Document "${input.fileName}" failed integrity check and appears corrupted or mismatched.`,
-        [
-          {
-            field: "file",
-            ruleCode: "CORRUPTED_DOCUMENT",
-            reason: "Binary signature does not match declared PDF or image format.",
-          },
-        ]
-      );
-    }
+    assertSafeDocumentBinary(normalizedMime, safeFileName, input.bytes);
 
     const { workspace } = await this.repository.getById(ctx.principal, workspaceId, "write");
     if (workspace.currentVersion !== input.expectedVersion) {
@@ -187,7 +124,7 @@ export class DocumentExtractionService {
         id: batchId,
         workspaceId: workspace.id,
         sourceKind,
-        fileName: input.fileName,
+        fileName: safeFileName,
         mimeType: normalizedMime,
         byteSize: input.bytes.byteLength,
         checksumSha256,
@@ -214,7 +151,7 @@ export class DocumentExtractionService {
           extractor.extractDocument({
             workspaceId: workspace.id,
             workflowKind: workspace.workflowKind,
-            fileName: input.fileName,
+            fileName: safeFileName,
             mimeType: normalizedMime,
             bytes: input.bytes,
           }),
@@ -271,7 +208,7 @@ export class DocumentExtractionService {
           workspaceId: workspace.id,
           recordType: item.recordType || workspace.workflowKind,
           sourceRef: {
-            fileName: input.fileName,
+            fileName: safeFileName,
             ...(item.pageNumber !== undefined ? { pageNumber: item.pageNumber } : {}),
           },
           rawPayload: item.rawPayload,
@@ -290,7 +227,7 @@ export class DocumentExtractionService {
       id: batchId,
       workspaceId: workspace.id,
       sourceKind,
-      fileName: input.fileName,
+      fileName: safeFileName,
       mimeType: normalizedMime,
       byteSize: input.bytes.byteLength,
       checksumSha256,
@@ -307,7 +244,7 @@ export class DocumentExtractionService {
       input.expectedVersion,
       {
         status: "NEEDS_REVIEW",
-        changeSummary: `Extracted ${boundedRecords.length} record(s) from "${input.fileName}"`,
+        changeSummary: `Extracted ${boundedRecords.length} record(s) from "${safeFileName}"`,
         requestId: ctx.requestId,
       }
     );

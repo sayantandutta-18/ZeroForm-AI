@@ -7,12 +7,13 @@ import { SCHEMA_LIMITS, validateWithSchema, workspaceIdParamSchema } from "../sc
 import {
   ServiceError,
   createServerServices,
+  decodeStrictBase64,
   type DocumentExtractionUploadInput,
 } from "../services/index.ts";
 import {
   apiSuccess,
-  assertRequestSizeWithinLimit,
   parseJsonBody,
+  readRequestBytesWithinLimit,
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
@@ -27,12 +28,17 @@ const jsonDocumentExtractionSchema = z.strictObject({
 });
 
 async function parseExtractionUpload(request: Request): Promise<DocumentExtractionUploadInput> {
-  assertRequestSizeWithinLimit(request, Math.ceil(SCHEMA_LIMITS.maxDocumentBytes * 1.4) + 262_144);
-  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  const maxRequestBytes = Math.ceil(SCHEMA_LIMITS.maxDocumentBytes * 1.4) + 262_144;
+  const rawContentType = request.headers.get("content-type") ?? "";
+  const contentType = rawContentType.toLowerCase();
   if (contentType.includes("multipart/form-data")) {
+    const boundedBody = await readRequestBytesWithinLimit(request, maxRequestBytes);
     let formData: FormData;
     try {
-      formData = await request.formData();
+      const normalizedBytes = Uint8Array.from(boundedBody);
+      formData = await new Response(normalizedBytes, {
+        headers: { "content-type": rawContentType },
+      }).formData();
     } catch {
       throw new ServiceError("BAD_REQUEST", 400, "Malformed multipart document upload.");
     }
@@ -73,12 +79,12 @@ async function parseExtractionUpload(request: Request): Promise<DocumentExtracti
     maxBytes: maxJsonWithBase64,
   });
 
-  const buffer = Buffer.from(parsed.base64Content, "base64");
+  const bytes = decodeStrictBase64(parsed.base64Content, SCHEMA_LIMITS.maxDocumentBytes);
   return {
     expectedVersion: parsed.expectedVersion,
     fileName: parsed.fileName,
     mimeType: parsed.mimeType,
-    bytes: new Uint8Array(buffer),
+    bytes,
   };
 }
 

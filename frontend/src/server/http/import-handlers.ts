@@ -8,8 +8,8 @@ import { SCHEMA_LIMITS, validateWithSchema, workspaceIdParamSchema } from "../sc
 import { ServiceError, createServerServices } from "../services/index.ts";
 import {
   apiSuccess,
-  assertRequestSizeWithinLimit,
   parseJsonBody,
+  readRequestBytesWithinLimit,
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
@@ -24,12 +24,17 @@ const rawCsvJsonBodySchema = z.strictObject({
 });
 
 async function parseImportPayload(request: Request): Promise<unknown> {
-  assertRequestSizeWithinLimit(request, SCHEMA_LIMITS.maxCsvBytes + 262_144);
-  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  const maxMultipartBytes = SCHEMA_LIMITS.maxCsvBytes + 262_144;
+  const rawContentType = request.headers.get("content-type") ?? "";
+  const contentType = rawContentType.toLowerCase();
   if (contentType.includes("multipart/form-data")) {
+    const boundedBody = await readRequestBytesWithinLimit(request, maxMultipartBytes);
     let formData: FormData;
     try {
-      formData = await request.formData();
+      const normalizedBytes = Uint8Array.from(boundedBody);
+      formData = await new Response(normalizedBytes, {
+        headers: { "content-type": rawContentType },
+      }).formData();
     } catch {
       throw new ServiceError("BAD_REQUEST", 400, "Malformed multipart form-data upload.");
     }
@@ -56,11 +61,23 @@ async function parseImportPayload(request: Request): Promise<unknown> {
       );
     }
 
+    let textContent: string;
+    try {
+      const fileBytes = new Uint8Array(await file.arrayBuffer());
+      textContent = new TextDecoder("utf-8", { fatal: true }).decode(fileBytes);
+    } catch {
+      throw new ServiceError(
+        "UNSUPPORTED_MEDIA_TYPE",
+        415,
+        "Uploaded CSV file must contain valid UTF-8 text."
+      );
+    }
+
     return {
       expectedVersion,
       fileName: file.name || "upload.csv",
       mimeType: file.type || "text/csv",
-      content: await file.text(),
+      content: textContent,
     };
   }
 

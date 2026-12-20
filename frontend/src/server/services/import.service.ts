@@ -14,6 +14,12 @@ import type { WorkspaceRepository } from "../repositories/index.ts";
 import { SCHEMA_LIMITS, csvImportRequestSchema, validateWithSchema } from "../schemas.ts";
 import { normalizeCsvRow } from "./csv-normalization.ts";
 import {
+  assertSafeCsvCell,
+  assertSafeCsvText,
+  normalizeMimeType,
+  sanitizeAndValidateFileName,
+} from "./file-security.ts";
+import {
   ServiceError,
   assertServerOnlyServiceContext,
   type ServiceContext,
@@ -52,6 +58,7 @@ const ALLOWED_CSV_MIME_TYPES = new Set([
 
 const MAX_COLUMNS = 50;
 const MAX_CELL_CHARS = 1000;
+const MAX_LINE_SCANS = SCHEMA_LIMITS.maxImportRows * 2 + 100;
 
 function normalizeHeaderKey(header: string): string {
   return header
@@ -63,27 +70,59 @@ function normalizeHeaderKey(header: string): string {
 }
 
 function parseCsvRows(content: string): string[][] {
+  assertSafeCsvText(content);
+
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentCell = "";
   let inQuotes = false;
   let lineNumber = 1;
 
+  const commitCell = () => {
+    if (currentRow.length >= MAX_COLUMNS) {
+      throw new ServiceError(
+        "VALIDATION_FAILED",
+        422,
+        `CSV line ${lineNumber} exceeds maximum of ${MAX_COLUMNS} columns.`
+      );
+    }
+    const trimmed = currentCell.trim();
+    if (trimmed.length > 0) {
+      assertSafeCsvCell(trimmed, lineNumber);
+    }
+    currentRow.push(trimmed);
+    currentCell = "";
+  };
+
+  const commitRow = () => {
+    commitCell();
+    if (currentRow.some((cell) => cell.length > 0)) {
+      if (rows.length >= SCHEMA_LIMITS.maxImportRows + 1) {
+        throw new ServiceError(
+          "FILE_TOO_LARGE",
+          413,
+          `CSV row count exceeds limit (${SCHEMA_LIMITS.maxImportRows}).`
+        );
+      }
+      rows.push(currentRow);
+    }
+    currentRow = [];
+  };
+
   for (let i = 0; i < content.length; i += 1) {
     const ch = content[i];
     const next = content[i + 1];
 
-    if (ch === "\0") {
-      throw new ServiceError(
-        "UNSUPPORTED_MEDIA_TYPE",
-        415,
-        "Binary content is not allowed in CSV imports."
-      );
-    }
-
     if (inQuotes) {
       if (ch === '"') {
         if (next === '"') {
+          if (currentCell.length >= MAX_CELL_CHARS) {
+            throw new ServiceError(
+              "VALIDATION_FAILED",
+              422,
+              `CSV cell on line ${lineNumber} exceeds ${MAX_CELL_CHARS} characters.`
+            );
+          }
           currentCell += '"';
           i += 1;
         } else {
@@ -92,6 +131,13 @@ function parseCsvRows(content: string): string[][] {
       } else {
         if (ch === "\n") {
           lineNumber += 1;
+          if (lineNumber > MAX_LINE_SCANS) {
+            throw new ServiceError(
+              "VALIDATION_FAILED",
+              422,
+              `CSV exceeds maximum of ${MAX_LINE_SCANS} lines.`
+            );
+          }
         }
         if (currentCell.length >= MAX_CELL_CHARS) {
           throw new ServiceError(
@@ -118,15 +164,7 @@ function parseCsvRows(content: string): string[][] {
     }
 
     if (ch === ",") {
-      currentRow.push(currentCell.trim());
-      currentCell = "";
-      if (currentRow.length > MAX_COLUMNS) {
-        throw new ServiceError(
-          "VALIDATION_FAILED",
-          422,
-          `CSV line ${lineNumber} exceeds maximum of ${MAX_COLUMNS} columns.`
-        );
-      }
+      commitCell();
       continue;
     }
 
@@ -134,13 +172,15 @@ function parseCsvRows(content: string): string[][] {
       if (ch === "\r" && next === "\n") {
         i += 1;
       }
-      currentRow.push(currentCell.trim());
-      if (currentRow.some((cell) => cell.length > 0)) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentCell = "";
+      commitRow();
       lineNumber += 1;
+      if (lineNumber > MAX_LINE_SCANS) {
+        throw new ServiceError(
+          "VALIDATION_FAILED",
+          422,
+          `CSV exceeds maximum of ${MAX_LINE_SCANS} lines.`
+        );
+      }
       continue;
     }
 
@@ -162,11 +202,7 @@ function parseCsvRows(content: string): string[][] {
     );
   }
 
-  currentRow.push(currentCell.trim());
-  if (currentRow.some((cell) => cell.length > 0)) {
-    rows.push(currentRow);
-  }
-
+  commitRow();
   return rows;
 }
 
@@ -227,28 +263,27 @@ export class ImportService {
   ): Promise<CsvImportPreviewResult> {
     assertServerOnlyServiceContext();
 
+    let preparedInput: unknown = rawInput;
     if (typeof rawInput === "object" && rawInput !== null) {
       const candidate = rawInput as Partial<RawCsvUploadInput>;
-      if (
-        typeof candidate.fileName === "string" &&
-        !candidate.fileName.toLowerCase().endsWith(".csv")
-      ) {
-        throw new ServiceError(
-          "UNSUPPORTED_MEDIA_TYPE",
-          415,
-          "Only .csv files are supported for dataset import."
-        );
+      const safeFileName =
+        typeof candidate.fileName === "string"
+          ? sanitizeAndValidateFileName(candidate.fileName, [".csv"])
+          : candidate.fileName;
+
+      let effectiveMime = candidate.mimeType;
+      if (typeof candidate.mimeType === "string") {
+        const baseMime = normalizeMimeType(candidate.mimeType);
+        if (!ALLOWED_CSV_MIME_TYPES.has(baseMime)) {
+          throw new ServiceError(
+            "UNSUPPORTED_MEDIA_TYPE",
+            415,
+            `Unsupported media type "${candidate.mimeType}". Expected text/csv.`
+          );
+        }
+        effectiveMime = baseMime === "application/vnd.ms-excel" ? "text/csv" : baseMime;
       }
-      if (
-        typeof candidate.mimeType === "string" &&
-        !ALLOWED_CSV_MIME_TYPES.has(candidate.mimeType.toLowerCase())
-      ) {
-        throw new ServiceError(
-          "UNSUPPORTED_MEDIA_TYPE",
-          415,
-          `Unsupported media type "${candidate.mimeType}". Expected text/csv.`
-        );
-      }
+
       if (
         typeof candidate.content === "string" &&
         Buffer.byteLength(candidate.content, "utf8") > SCHEMA_LIMITS.maxCsvBytes
@@ -259,18 +294,15 @@ export class ImportService {
           `CSV file exceeds maximum allowed size of ${SCHEMA_LIMITS.maxCsvBytes} bytes.`
         );
       }
+
+      preparedInput = {
+        ...candidate,
+        ...(safeFileName !== undefined ? { fileName: safeFileName } : {}),
+        ...(effectiveMime !== undefined ? { mimeType: effectiveMime } : {}),
+      };
     }
 
-    const normalizedRawInput =
-      typeof rawInput === "object" &&
-      rawInput !== null &&
-      typeof (rawInput as Partial<RawCsvUploadInput>).mimeType === "string" &&
-      (rawInput as Partial<RawCsvUploadInput>).mimeType?.toLowerCase() ===
-        "application/vnd.ms-excel"
-        ? { ...(rawInput as RawCsvUploadInput), mimeType: "text/csv" }
-        : rawInput;
-
-    const parsed = validateWithSchema(csvImportRequestSchema, normalizedRawInput);
+    const parsed = validateWithSchema(csvImportRequestSchema, preparedInput);
     if (!parsed.ok) {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }

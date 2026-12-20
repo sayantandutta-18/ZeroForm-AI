@@ -114,27 +114,69 @@ export function assertRequestSizeWithinLimit(request: Request, maxBytes: number)
   }
 }
 
+export async function readRequestBytesWithinLimit(
+  request: Request,
+  maxBytes: number
+): Promise<Uint8Array> {
+  assertRequestSizeWithinLimit(request, maxBytes);
+
+  if (!request.body) {
+    return new Uint8Array(0);
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value || value.byteLength === 0) {
+        continue;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new ServiceError(
+          "FILE_TOO_LARGE",
+          413,
+          `Request payload exceeds maximum allowed size of ${maxBytes} bytes.`
+        );
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw error;
+    }
+    throw new ServiceError("BAD_REQUEST", 400, "Unable to read request body.");
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 export async function parseJsonBody<TData>(
   request: Request,
   schema: z.ZodType<TData>,
   options: { maxBytes?: number } = {}
 ): Promise<TData> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_JSON_BYTES;
-  assertRequestSizeWithinLimit(request, maxBytes);
+  const rawBytes = await readRequestBytesWithinLimit(request, maxBytes);
 
   let rawText: string;
   try {
-    rawText = await request.text();
+    rawText = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
   } catch {
-    throw new ServiceError("BAD_REQUEST", 400, "Unable to read request body.");
-  }
-
-  if (Buffer.byteLength(rawText, "utf8") > maxBytes) {
-    throw new ServiceError(
-      "FILE_TOO_LARGE",
-      413,
-      `Request payload exceeds maximum allowed size of ${maxBytes} bytes.`
-    );
+    throw new ServiceError("BAD_REQUEST", 400, "Request body must be valid UTF-8 JSON.");
   }
 
   if (rawText.trim().length === 0) {

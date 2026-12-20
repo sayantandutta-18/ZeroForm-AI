@@ -13,6 +13,14 @@ export {
   type AiFeatureAvailabilitySummary,
 } from "./ai-fallback.ts";
 export {
+  assertSafeCsvCell,
+  assertSafeCsvText,
+  assertSafeDocumentBinary,
+  decodeStrictBase64,
+  normalizeMimeType,
+  sanitizeAndValidateFileName,
+} from "./file-security.ts";
+export {
   assertSafeAiStructuredOutput,
   detectPromptInjection,
   minimizeAndRedactForProvider,
