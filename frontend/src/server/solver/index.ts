@@ -159,3 +159,13 @@ export {
   type GenerateStudentGroupsResult,
   type ValidateStudentArrangementInput,
 } from "./student-grouping.ts";
+
+export {
+  buildTeacherScheduleModel,
+  createSampleTeacherScheduleInput,
+  validateTeacherScheduleModel,
+  type TeacherModelIssue,
+  type TeacherModelIssueCode,
+  type TeacherModelValidationResult,
+  type TeacherScheduleModel,
+} from "./teacher-model.ts";
