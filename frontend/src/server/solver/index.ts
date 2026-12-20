@@ -150,3 +150,12 @@ export {
   type StudentModelIssueCode,
   type StudentModelValidationResult,
 } from "./student-model.ts";
+
+export {
+  STUDENT_GROUPING_ALGORITHM,
+  generateStudentGroups,
+  validateStudentArrangement,
+  type GenerateStudentGroupsOptions,
+  type GenerateStudentGroupsResult,
+  type ValidateStudentArrangementInput,
+} from "./student-grouping.ts";
