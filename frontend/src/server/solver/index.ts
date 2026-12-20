@@ -87,3 +87,20 @@ export {
   type WeeklySegment,
   type ZonedLocalDateTime,
 } from "./time-resources.ts";
+
+export {
+  buildCbcsPlannerModel,
+  computePlannedCredits,
+  createSampleCbcsInput,
+  detectPrerequisiteCycles,
+  isDecimalCredit,
+  roundCredits,
+  validateCbcsModelCompleteness,
+  type CbcsExtendedContext,
+  type CbcsModelCompletenessResult,
+  type CbcsModelIssue,
+  type CbcsModelIssueCode,
+  type CbcsPlannerModel,
+  type CbcsPrerequisiteRule,
+  type CbcsStudentSelection,
+} from "./cbcs-model.ts";
