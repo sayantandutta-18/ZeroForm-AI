@@ -1,34 +1,94 @@
 /**
- * Shared domain contract primitives aligned with `docs/01-product/USER_JOURNEYS.md`.
- * Full entity models are implemented in CP-21 and CP-22.
+ * Shared domain contract types for ZeroForm AI (CP-21 / CP-22).
+ * Frontend, API Route Handlers, server services, and deterministic solver share these contracts.
  */
 
-export type WorkflowKind =
-  "course-planner" | "student-arrangement" | "exam-seating" | "teacher-schedule";
+export {
+  DOMAIN_CONTRACT_VERSION,
+  PLAN_LIFECYCLE_STATES,
+  WORKFLOW_KINDS,
+  type AccountStatus,
+  type ApiErrorCode,
+  type ApiErrorDetail,
+  type ApiErrorResponse,
+  type ApiResponseMeta,
+  type ApiSuccessResponse,
+  type Institution,
+  type IsoTimestamp,
+  type JsonObject,
+  type JsonPrimitive,
+  type JsonValue,
+  type Membership,
+  type MembershipRole,
+  type PlanLifecycleState,
+  type User,
+  type Uuid,
+  type WorkflowKind,
+  type WorkflowModuleDescriptor,
+} from "./common.ts";
 
-export type PlanLifecycleState =
-  | "DRAFT"
-  | "IMPORTING"
-  | "NEEDS_REVIEW"
-  | "READY_TO_SOLVE"
-  | "SOLVING"
-  | "GENERATED"
-  | "EDITING"
-  | "VALIDATED"
-  | "PENDING_APPROVAL"
-  | "PUBLISHED"
-  | "ARCHIVED"
-  | "IMPORT_FAILED"
-  | "SOLVER_FAILED"
-  | "VALIDATION_FAILED";
+export type {
+  AvailabilityWindow,
+  CourseCatalogItem,
+  CourseCategory,
+  CoursePlacement,
+  CoursePlannerInputPayload,
+  CoursePlannerOutputPayload,
+  CreditPolicyBounds,
+  DayOfWeek,
+  ExamCandidate,
+  ExamRoom,
+  ExamSeat,
+  ExamSeatAllocation,
+  ExamSeatingInputPayload,
+  ExamSeatingOutputPayload,
+  ExamSeatingPolicy,
+  ExamSession,
+  FacultyMember,
+  RoomResource,
+  StudentArrangementInputPayload,
+  StudentArrangementOutputPayload,
+  StudentRosterEntry,
+  StudentTeamPod,
+  TeacherScheduleInputPayload,
+  TeacherScheduleOutputPayload,
+  TeachingAssignment,
+  TeachingRequirement,
+  TeamSizePolicy,
+  TimeSlot,
+  WorkflowInputFor,
+  WorkflowInputPayload,
+  WorkflowOutputFor,
+  WorkflowOutputPayload,
+  WorkflowPayloadMap,
+} from "./workflows.ts";
 
-export interface WorkflowModuleDescriptor {
-  id: WorkflowKind;
-  title: string;
-  shortTitle: string;
-  routeSlug: string;
-  href: string;
-  summary: string;
-  inputsSummary: string;
-  outputsSummary: string;
-}
+export type {
+  AllocationAssignment,
+  ApprovalDecision,
+  ApprovalRecord,
+  AssignmentPosition,
+  AuditAction,
+  AuditEvent,
+  ConstraintConfirmationStatus,
+  ConstraintRule,
+  ConstraintSeverity,
+  ConstraintSourceType,
+  ExtractionRecord,
+  ExtractionReviewStatus,
+  GeneratedSchedule,
+  GenerationMetadata,
+  ImportBatch,
+  ImportBatchStatus,
+  ImportSourceKind,
+  InputDataset,
+  NormalizationWarning,
+  SolverRunStatus,
+  SourceReference,
+  ValidationFinding,
+  ValidationReport,
+  ValidationSeverity,
+  Workspace,
+  WorkspaceSummary,
+  WorkspaceVersion,
+} from "./domain.ts";
