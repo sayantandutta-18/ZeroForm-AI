@@ -12,6 +12,7 @@ import type {
 } from "@/types";
 import type { WorkspaceRepository } from "../repositories/index.ts";
 import { SCHEMA_LIMITS, csvImportRequestSchema, validateWithSchema } from "../schemas.ts";
+import { normalizeCsvRow } from "./csv-normalization.ts";
 import {
   ServiceError,
   assertServerOnlyServiceContext,
@@ -334,35 +335,39 @@ export class ImportService {
         });
       }
 
-      const rawPayload: Record<string, string> = {};
-      const normalizedPayload: Record<string, string> = {};
-      rawHeaders.forEach((rawHeader, colIdx) => {
-        const value = cells[colIdx] ?? "";
-        const normKey = normalizedHeaders[colIdx] ?? rawHeader;
-        rawPayload[rawHeader] = value;
-        normalizedPayload[normKey] = value;
+      const sourceRef = {
+        fileName: parsed.data.fileName,
+        rowNumber,
+      };
+      const normalized = normalizeCsvRow({
+        rawHeaders,
+        normalizedHeaders,
+        cells,
+        rowNumber,
+        sourceRef,
       });
 
       const specificErrors = validateNormalizedRow(
         workspace.workflowKind,
         rowNumber,
-        normalizedPayload
+        normalized.normalizedPayload
       );
-      rowErrors.push(...specificErrors);
+      rowErrors.push(...normalized.errors, ...specificErrors);
+      warnings.push(...normalized.warnings);
 
-      const hasRowError = cells.length !== normalizedHeaders.length || specificErrors.length > 0;
+      const hasRowError =
+        cells.length !== normalizedHeaders.length ||
+        normalized.errors.length > 0 ||
+        specificErrors.length > 0;
 
       records.push({
         id: randomUUID(),
         importBatchId: batchId,
         workspaceId: workspace.id,
         recordType: workspace.workflowKind,
-        sourceRef: {
-          fileName: parsed.data.fileName,
-          rowNumber,
-        },
-        rawPayload,
-        normalizedPayload,
+        sourceRef,
+        rawPayload: normalized.rawPayload,
+        normalizedPayload: normalized.normalizedPayload,
         confidence: hasRowError ? 0.5 : 1,
         reviewStatus: hasRowError ? "rejected" : "pending",
         correctedBy: null,

@@ -45,6 +45,11 @@ export {
 
 export { WorkspaceService } from "./workspace.service.ts";
 export {
+  normalizeCsvRow,
+  type CsvNormalizationError,
+  type NormalizedCsvRowResult,
+} from "./csv-normalization.ts";
+export {
   ImportService,
   type CsvImportPreviewResult,
   type ImportRowError,
