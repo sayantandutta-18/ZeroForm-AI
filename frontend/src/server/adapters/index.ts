@@ -35,3 +35,29 @@ export {
   type AccessPrincipal,
   type WorkspaceAccessAction,
 } from "./persistence.access.ts";
+
+export {
+  AiProviderError,
+  assertServerOnlyAiContext,
+  redactPotentialSecrets,
+  type AiGenerateStructuredRequest,
+  type AiGenerateStructuredResponse,
+  type AiModelAdapter,
+  type AiProviderErrorCode,
+  type AiProviderStatus,
+} from "./ai.types.ts";
+
+export { DisabledAiProviderAdapter } from "./ai.disabled.ts";
+
+export {
+  DEFAULT_GEMINI_MODEL,
+  GeminiAiProviderAdapter,
+  type GeminiAdapterOptions,
+  type GeminiFetchFn,
+} from "./ai.gemini.ts";
+
+export {
+  createAiProviderAdapter,
+  getSafeAiProviderStatus,
+  type CreateAiProviderAdapterOptions,
+} from "./ai.factory.ts";

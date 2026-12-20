@@ -14,7 +14,12 @@ import type {
   WorkflowKind,
   Workspace,
 } from "@/types";
-import { AccessControlError, PersistenceError, type AccessPrincipal } from "../adapters/index.ts";
+import {
+  AccessControlError,
+  AiProviderError,
+  PersistenceError,
+  type AccessPrincipal,
+} from "../adapters/index.ts";
 
 export interface ServiceContext {
   principal: AccessPrincipal;
@@ -25,18 +30,21 @@ export class ServiceError extends Error {
   readonly code: ApiErrorCode;
   readonly statusCode: number;
   readonly details?: readonly ApiErrorDetail[];
+  readonly headers?: Readonly<Record<string, string>>;
 
   constructor(
     code: ApiErrorCode,
     statusCode: number,
     message: string,
-    details?: readonly ApiErrorDetail[]
+    details?: readonly ApiErrorDetail[],
+    headers?: Readonly<Record<string, string>>
   ) {
     super(message);
     this.name = "ServiceError";
     this.code = code;
     this.statusCode = statusCode;
     this.details = details;
+    this.headers = headers;
   }
 }
 
@@ -57,6 +65,17 @@ export function mapDomainErrorToServiceError(error: unknown): ServiceError {
   if (error instanceof AccessControlError) {
     return new ServiceError(error.code, error.statusCode, error.message);
   }
+  if (error instanceof AiProviderError) {
+    const code: ApiErrorCode =
+      error.code === "AI_RATE_LIMITED"
+        ? "RATE_LIMITED"
+        : error.code === "AI_DISABLED" ||
+            error.code === "AI_NOT_CONFIGURED" ||
+            error.code === "AI_TIMEOUT"
+          ? "SERVICE_UNAVAILABLE"
+          : "AI_PROVIDER_ERROR";
+    return new ServiceError(code, error.statusCode, error.message);
+  }
   if (error instanceof PersistenceError) {
     const code: ApiErrorCode =
       error.code === "NOT_FOUND"
@@ -75,6 +94,7 @@ export interface SolverPort {
     versionNumber: number;
     dataset: InputDataset | null;
     constraints: readonly ConstraintRule[];
+    previousSchedule?: GeneratedSchedule | null;
     preserveLockedAssignments: boolean;
     maxIterations: number;
     timeoutMs: number;

@@ -1,15 +1,18 @@
 /**
  * Bounded schedule generation orchestration service (CP-31; extended in CP-38).
- * Automatically creates a pre-generation snapshot (CP-30) and delegates solving to `SolverPort`.
+ * Automatically creates a pre-generation snapshot (CP-30), enforces runtime/iteration bounds,
+ * delegates deterministic solving to `SolverPort`, and validates results via CP-37.
  */
 
-import { randomUUID } from "node:crypto";
 import type {
   ConstraintRule,
   GeneratedSchedule,
   InputDataset,
+  PlanLifecycleState,
+  SolverRunStatus,
   Uuid,
-  WorkflowOutputPayload,
+  ValidationFinding,
+  ValidationReport,
   Workspace,
 } from "@/types";
 import {
@@ -19,23 +22,37 @@ import {
 } from "../repositories/index.ts";
 import { generateScheduleRequestSchema, validateWithSchema } from "../schemas.ts";
 import {
+  buildTimedOutFallbackSchedule,
+  runBoundedGeneration,
+  type BoundedGenerationInput,
+} from "./generation-runner.ts";
+import {
   ServiceError,
   assertServerOnlyServiceContext,
   type ServiceContext,
   type SolverPort,
 } from "./service.types.ts";
+import { runDeterministicWorkspaceValidation } from "./validation-evaluators.ts";
 
-function createEmptyWorkflowOutput(kind: Workspace["workflowKind"]): WorkflowOutputPayload {
-  switch (kind) {
-    case "course-planner":
-      return { workflowKind: kind, totalCreditsPlanned: 0, placements: [], unplacedCourseIds: [] };
-    case "student-arrangement":
-      return { workflowKind: kind, teams: [], unassignedStudentIds: [] };
-    case "exam-seating":
-      return { workflowKind: kind, allocations: [], unseatedCandidateIds: [] };
-    case "teacher-schedule":
-      return { workflowKind: kind, assignments: [], unscheduledRequirementIds: [] };
-  }
+export interface GenerationProgressSummary {
+  phase: SolverRunStatus;
+  percent: number;
+  iterations: number;
+  maxIterations: number;
+  durationMs: number;
+  timeoutMs: number;
+  timedOut: boolean;
+}
+
+export interface WorkspaceGenerationResult extends WorkspaceWithVersion {
+  workspaceId: Uuid;
+  workspaceVersion: number;
+  status: PlanLifecycleState;
+  generationStatus: SolverRunStatus;
+  progress: GenerationProgressSummary;
+  schedule: GeneratedSchedule;
+  validationReport: ValidationReport;
+  warnings: readonly ValidationFinding[];
 }
 
 const defaultSolverPort: SolverPort = {
@@ -44,46 +61,39 @@ const defaultSolverPort: SolverPort = {
     versionNumber: number;
     dataset: InputDataset | null;
     constraints: readonly ConstraintRule[];
+    previousSchedule?: GeneratedSchedule | null;
     preserveLockedAssignments: boolean;
     maxIterations: number;
     timeoutMs: number;
     actorId: Uuid;
   }): Promise<GeneratedSchedule> {
-    if (!input.dataset) {
-      throw new ServiceError(
-        "VALIDATION_FAILED",
-        422,
-        "Cannot generate a schedule without a saved input dataset."
-      );
-    }
-
-    return {
-      id: randomUUID(),
-      workspaceId: input.workspace.id,
-      versionNumber: input.versionNumber,
-      workflowKind: input.workspace.workflowKind,
-      status: "completed",
-      output: createEmptyWorkflowOutput(input.workspace.workflowKind),
-      assignments: [],
-      hardConstraintsPassed: true,
-      softScore: 100,
-      explanations: [
-        "Baseline service scaffold generated draft envelope (Phase 06 solver pending).",
-      ],
-      metadata: {
-        solverVersion: "0.1.0-service-port",
-        algorithm: "deterministic-port-stub",
-        durationMs: 1,
-        iterations: 1,
-        timedOut: false,
-        constraintSetHash: "stub",
-        aiAssisted: false,
-        generatedBy: input.actorId,
-        generatedAt: new Date().toISOString(),
-      },
-    };
+    return runBoundedGeneration(input).schedule;
   },
 };
+
+async function runSolverWithTimeout(
+  solverPort: SolverPort,
+  solverInput: BoundedGenerationInput
+): Promise<GeneratedSchedule> {
+  const startedAtMs = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const schedule = await Promise.race([
+      solverPort.solve(solverInput),
+      new Promise<GeneratedSchedule>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(buildTimedOutFallbackSchedule(solverInput, Date.now() - startedAtMs));
+        }, solverInput.timeoutMs);
+      }),
+    ]);
+    return schedule;
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 export class GenerationService {
   private readonly repository: WorkspaceRepository;
@@ -96,15 +106,27 @@ export class GenerationService {
     this.solverPort = solverPort;
   }
 
-  async generateSchedule(
+  async generateScheduleResult(
     ctx: ServiceContext,
     workspaceId: Uuid,
     rawInput: unknown
-  ): Promise<WorkspaceWithVersion> {
+  ): Promise<WorkspaceGenerationResult> {
     assertServerOnlyServiceContext();
     const parsed = validateWithSchema(generateScheduleRequestSchema, rawInput);
     if (!parsed.ok) {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
+    }
+
+    const existing = await this.repository.getById(ctx.principal, workspaceId);
+    if (
+      existing.workspace.currentVersion === parsed.data.expectedVersion &&
+      !existing.currentVersionSnapshot?.inputDataset
+    ) {
+      throw new ServiceError(
+        "VALIDATION_FAILED",
+        422,
+        "Cannot generate a schedule without a saved input dataset."
+      );
     }
 
     const preSnapshot = await this.versioning.snapshotBeforeGeneration(
@@ -114,27 +136,78 @@ export class GenerationService {
       ctx.requestId
     );
 
-    const schedule = await this.solverPort.solve({
+    const dataset = preSnapshot.currentVersionSnapshot?.inputDataset ?? null;
+    const constraints = preSnapshot.currentVersionSnapshot?.constraints ?? [];
+    const targetVersion = preSnapshot.workspace.currentVersion + 1;
+
+    const solverInput: BoundedGenerationInput = {
       workspace: preSnapshot.workspace,
-      versionNumber: preSnapshot.workspace.currentVersion + 1,
-      dataset: preSnapshot.currentVersionSnapshot?.inputDataset ?? null,
-      constraints: preSnapshot.currentVersionSnapshot?.constraints ?? [],
+      versionNumber: targetVersion,
+      dataset,
+      constraints,
+      previousSchedule: preSnapshot.currentVersionSnapshot?.schedule ?? null,
       preserveLockedAssignments: parsed.data.preserveLockedAssignments,
       maxIterations: parsed.data.maxIterations,
       timeoutMs: parsed.data.timeoutMs,
       actorId: preSnapshot.workspace.ownerUserId,
+    };
+
+    const schedule = await runSolverWithTimeout(this.solverPort, solverInput);
+    const validationReport = runDeterministicWorkspaceValidation({
+      workspaceId: preSnapshot.workspace.id,
+      versionNumber: targetVersion,
+      workflowKind: preSnapshot.workspace.workflowKind,
+      datasetPayload: dataset ? dataset.payload : null,
+      scheduleOutput: schedule.output,
+      constraints,
+      validatedAt: schedule.metadata.generatedAt,
     });
 
-    return this.repository.update(
+    const updated = await this.repository.update(
       ctx.principal,
       workspaceId,
       preSnapshot.workspace.currentVersion,
       {
         status: schedule.status === "completed" ? "GENERATED" : "SOLVER_FAILED",
         schedule,
+        validationReport,
         changeSummary: `Generated schedule (${schedule.status})`,
         requestId: ctx.requestId,
       }
     );
+
+    const iterations = schedule.metadata.iterations;
+    const percent =
+      schedule.status === "timed_out"
+        ? Math.min(99, Math.max(1, Math.round((iterations / parsed.data.maxIterations) * 100)))
+        : 100;
+
+    return {
+      ...updated,
+      workspaceId: updated.workspace.id,
+      workspaceVersion: updated.workspace.currentVersion,
+      status: updated.workspace.status,
+      generationStatus: schedule.status,
+      progress: {
+        phase: schedule.status,
+        percent,
+        iterations,
+        maxIterations: parsed.data.maxIterations,
+        durationMs: schedule.metadata.durationMs,
+        timeoutMs: parsed.data.timeoutMs,
+        timedOut: schedule.metadata.timedOut,
+      },
+      schedule,
+      validationReport,
+      warnings: validationReport.findings,
+    };
+  }
+
+  async generateSchedule(
+    ctx: ServiceContext,
+    workspaceId: Uuid,
+    rawInput: unknown
+  ): Promise<WorkspaceWithVersion> {
+    return this.generateScheduleResult(ctx, workspaceId, rawInput);
   }
 }

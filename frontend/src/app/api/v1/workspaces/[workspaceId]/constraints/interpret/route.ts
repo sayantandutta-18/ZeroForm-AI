@@ -1,7 +1,9 @@
-import { createWorkspaceConstraintHandlers } from "@/server/http";
+import { createWorkspaceConstraintHandlers, sharedApiRateLimiter } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
-const { interpretPOST } = createWorkspaceConstraintHandlers();
+const { interpretPOST } = createWorkspaceConstraintHandlers({
+  rateLimiter: sharedApiRateLimiter,
+});
 
 export const POST = interpretPOST;

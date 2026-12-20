@@ -6,7 +6,22 @@
 
 export const SERVER_SERVICES_LAYER = "server-services" as const;
 
-import { getDefaultPersistenceAdapter, type PersistenceAdapter } from "../adapters/index.ts";
+export {
+  DEFAULT_AI_TIMEOUT_MS,
+  executeWithSafeRetry,
+  isRetryableServiceError,
+  runWithTimeout,
+  type SafeRetryOptions,
+} from "./runtime-guards.ts";
+
+import {
+  createAiProviderAdapter,
+  getDefaultPersistenceAdapter,
+  getSafeAiProviderStatus,
+  type AiModelAdapter,
+  type AiProviderStatus,
+  type PersistenceAdapter,
+} from "../adapters/index.ts";
 import { getSafeEnvSummary, getServerEnv, type SafeEnvSummary } from "../env.ts";
 import { createWorkspaceRepository, type WorkspaceRepository } from "../repositories/index.ts";
 import { ExportService } from "./export.service.ts";
@@ -37,6 +52,11 @@ export {
 
 export { WorkspaceService } from "./workspace.service.ts";
 export {
+  normalizeCsvRow,
+  type CsvNormalizationError,
+  type NormalizedCsvRowResult,
+} from "./csv-normalization.ts";
+export {
   ImportService,
   type CsvImportPreviewResult,
   type ImportRowError,
@@ -55,12 +75,18 @@ export {
   type InterpretConstraintResult,
   type RuleInterpretationStatus,
 } from "./interpretation.service.ts";
-export { ValidationService } from "./validation.service.ts";
-export { GenerationService } from "./generation.service.ts";
+export { ValidationService, type WorkspaceValidationResult } from "./validation.service.ts";
+export {
+  GenerationService,
+  type GenerationProgressSummary,
+  type WorkspaceGenerationResult,
+} from "./generation.service.ts";
 export { ExportService, type GeneratedExportArtifact } from "./export.service.ts";
 
 export interface ServerServicesContainer {
   envSummary: SafeEnvSummary;
+  aiStatus: AiProviderStatus;
+  aiAdapter: AiModelAdapter;
   repository: WorkspaceRepository;
   workspaces: WorkspaceService;
   imports: ImportService;
@@ -75,8 +101,10 @@ export interface CreateServerServicesOptions {
   adapter?: PersistenceAdapter;
   solverPort?: SolverPort;
   validatorPort?: ValidatorPort;
+  aiAdapter?: AiModelAdapter;
   aiInterpreter?: AiInterpreterPort;
   documentExtractor?: DocumentExtractorPort;
+  aiTimeoutMs?: number;
 }
 
 export function createServerServices(
@@ -85,14 +113,26 @@ export function createServerServices(
   const envSummary = getSafeEnvSummary(getServerEnv());
   const adapter = options.adapter ?? getDefaultPersistenceAdapter();
   const repository = createWorkspaceRepository(adapter);
+  const aiAdapter = options.aiAdapter ?? createAiProviderAdapter();
+  const aiStatus = getSafeAiProviderStatus(aiAdapter);
 
   return {
     envSummary,
+    aiStatus,
+    aiAdapter,
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
-    extractions: new DocumentExtractionService(repository, options.documentExtractor),
-    interpretation: new InterpretationService(repository, options.aiInterpreter),
+    extractions: new DocumentExtractionService(
+      repository,
+      options.documentExtractor,
+      options.aiTimeoutMs
+    ),
+    interpretation: new InterpretationService(
+      repository,
+      options.aiInterpreter,
+      options.aiTimeoutMs
+    ),
     validation: new ValidationService(repository, options.validatorPort),
     generation: new GenerationService(repository, options.solverPort),
     exports: new ExportService(repository),
