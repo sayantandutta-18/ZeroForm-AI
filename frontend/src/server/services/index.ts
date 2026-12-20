@@ -12,6 +12,7 @@ export {
   type AiFeatureAvailability,
   type AiFeatureAvailabilitySummary,
 } from "./ai-fallback.ts";
+export { getDataHandlingDisclosure, type DataHandlingDisclosure } from "./privacy-disclosure.ts";
 export {
   assertSafeCsvCell,
   assertSafeCsvText,

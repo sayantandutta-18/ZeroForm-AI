@@ -206,6 +206,10 @@ export class LocalDemoPersistenceAdapter implements PersistenceAdapter {
     this.state.extractionRecords = this.state.extractionRecords.filter(
       (r) => r.workspaceId !== workspaceId
     );
+    // Match SQL `audit_events.workspace_id ... ON DELETE SET NULL` semantics
+    this.state.auditEvents = this.state.auditEvents.map((event) =>
+      event.workspaceId === workspaceId ? { ...event, workspaceId: null } : event
+    );
     await this.persistSnapshot();
   }
 
