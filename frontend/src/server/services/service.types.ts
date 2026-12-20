@@ -25,18 +25,21 @@ export class ServiceError extends Error {
   readonly code: ApiErrorCode;
   readonly statusCode: number;
   readonly details?: readonly ApiErrorDetail[];
+  readonly headers?: Readonly<Record<string, string>>;
 
   constructor(
     code: ApiErrorCode,
     statusCode: number,
     message: string,
-    details?: readonly ApiErrorDetail[]
+    details?: readonly ApiErrorDetail[],
+    headers?: Readonly<Record<string, string>>
   ) {
     super(message);
     this.name = "ServiceError";
     this.code = code;
     this.statusCode = statusCode;
     this.details = details;
+    this.headers = headers;
   }
 }
 

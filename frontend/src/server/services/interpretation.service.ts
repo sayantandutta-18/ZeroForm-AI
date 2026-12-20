@@ -12,6 +12,7 @@ import {
   interpretConstraintRequestSchema,
   validateWithSchema,
 } from "../schemas.ts";
+import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
   assertServerOnlyServiceContext,
@@ -193,10 +194,16 @@ function buildDeterministicProposal(
 export class InterpretationService {
   private readonly repository: WorkspaceRepository;
   private readonly aiInterpreter?: AiInterpreterPort;
+  private readonly aiTimeoutMs: number;
 
-  constructor(repository: WorkspaceRepository, aiInterpreter?: AiInterpreterPort) {
+  constructor(
+    repository: WorkspaceRepository,
+    aiInterpreter?: AiInterpreterPort,
+    aiTimeoutMs: number = DEFAULT_AI_TIMEOUT_MS
+  ) {
     this.repository = repository;
     this.aiInterpreter = aiInterpreter;
+    this.aiTimeoutMs = aiTimeoutMs;
   }
 
   async interpretInstruction(
@@ -257,11 +264,17 @@ export class InterpretationService {
     let usedAiProvider = false;
 
     if (this.aiInterpreter) {
-      const aiProposals = await this.aiInterpreter.interpretInstruction({
-        workspaceId: workspace.id,
-        workflowKind: workspace.workflowKind,
-        instruction,
-      });
+      const interpreter = this.aiInterpreter;
+      const aiProposals = await runWithTimeout(
+        () =>
+          interpreter.interpretInstruction({
+            workspaceId: workspace.id,
+            workflowKind: workspace.workflowKind,
+            instruction,
+          }),
+        this.aiTimeoutMs,
+        `AI rule interpretation timed out after ${this.aiTimeoutMs}ms.`
+      );
       usedAiProvider = true;
       proposedConstraints = aiProposals.map((rule) => ({
         ...rule,

@@ -5,12 +5,28 @@
 export {
   apiError,
   apiSuccess,
+  assertRequestSizeWithinLimit,
   handleApiError,
   parseJsonBody,
   resolveRequestId,
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+
+export {
+  DEFAULT_RATE_LIMIT_POLICIES,
+  attachRateLimitHeaders,
+  buildRateLimitHeaders,
+  createApiRateLimiter,
+  enforceApiRateLimit,
+  resolveRateLimitSubject,
+  sharedApiRateLimiter,
+  type ApiRateLimiter,
+  type CreateRateLimiterOptions,
+  type RateLimitDecision,
+  type RateLimitPolicy,
+  type RateLimitTier,
+} from "./rate-limit.ts";
 
 export {
   createWorkspaceItemHandlers,

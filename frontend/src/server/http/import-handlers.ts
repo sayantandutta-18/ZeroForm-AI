@@ -8,10 +8,12 @@ import { SCHEMA_LIMITS, validateWithSchema, workspaceIdParamSchema } from "../sc
 import { ServiceError, createServerServices } from "../services/index.ts";
 import {
   apiSuccess,
+  assertRequestSizeWithinLimit,
   parseJsonBody,
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+import { attachRateLimitHeaders, createApiRateLimiter, enforceApiRateLimit } from "./rate-limit.ts";
 import type { WorkspaceIdRouteContext, WorkspaceRouteDependencies } from "./workspace-handlers.ts";
 
 const rawCsvJsonBodySchema = z.strictObject({
@@ -22,6 +24,7 @@ const rawCsvJsonBodySchema = z.strictObject({
 });
 
 async function parseImportPayload(request: Request): Promise<unknown> {
+  assertRequestSizeWithinLimit(request, SCHEMA_LIMITS.maxCsvBytes + 262_144);
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (contentType.includes("multipart/form-data")) {
     let formData: FormData;
@@ -70,9 +73,13 @@ export function createWorkspaceImportHandlers(deps: WorkspaceRouteDependencies =
   const getServices =
     deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
   const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  const rateLimiter = deps.rateLimiter ?? createApiRateLimiter();
 
   const POST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "mutation");
+
       const params = await routeContext.params;
       const paramCheck = validateWithSchema(workspaceIdParamSchema, params);
       if (!paramCheck.ok) {
@@ -82,14 +89,14 @@ export function createWorkspaceImportHandlers(deps: WorkspaceRouteDependencies =
       const payload = await parseImportPayload(request);
       const result = await getServices().imports.importCsvPreview(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         paramCheck.data.workspaceId,
         payload
       );
 
-      return apiSuccess(result, { requestId, status: 201 });
+      return attachRateLimitHeaders(apiSuccess(result, { requestId, status: 201 }), limitDecision);
     }
   );
 

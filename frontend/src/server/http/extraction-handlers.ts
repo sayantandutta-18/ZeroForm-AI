@@ -11,10 +11,12 @@ import {
 } from "../services/index.ts";
 import {
   apiSuccess,
+  assertRequestSizeWithinLimit,
   parseJsonBody,
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+import { attachRateLimitHeaders, createApiRateLimiter, enforceApiRateLimit } from "./rate-limit.ts";
 import type { WorkspaceIdRouteContext, WorkspaceRouteDependencies } from "./workspace-handlers.ts";
 
 const jsonDocumentExtractionSchema = z.strictObject({
@@ -25,6 +27,7 @@ const jsonDocumentExtractionSchema = z.strictObject({
 });
 
 async function parseExtractionUpload(request: Request): Promise<DocumentExtractionUploadInput> {
+  assertRequestSizeWithinLimit(request, Math.ceil(SCHEMA_LIMITS.maxDocumentBytes * 1.4) + 262_144);
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (contentType.includes("multipart/form-data")) {
     let formData: FormData;
@@ -83,9 +86,13 @@ export function createWorkspaceExtractionHandlers(deps: WorkspaceRouteDependenci
   const getServices =
     deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
   const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  const rateLimiter = deps.rateLimiter ?? createApiRateLimiter();
 
   const POST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "ai");
+
       const params = await routeContext.params;
       const paramCheck = validateWithSchema(workspaceIdParamSchema, params);
       if (!paramCheck.ok) {
@@ -95,7 +102,7 @@ export function createWorkspaceExtractionHandlers(deps: WorkspaceRouteDependenci
       const upload = await parseExtractionUpload(request);
       const result = await getServices().extractions.extractDocument(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         paramCheck.data.workspaceId,
@@ -103,7 +110,7 @@ export function createWorkspaceExtractionHandlers(deps: WorkspaceRouteDependenci
       );
 
       const status = result.extractionStatus === "ai_unavailable_fallback" ? 200 : 201;
-      return apiSuccess(result, { requestId, status });
+      return attachRateLimitHeaders(apiSuccess(result, { requestId, status }), limitDecision);
     }
   );
 

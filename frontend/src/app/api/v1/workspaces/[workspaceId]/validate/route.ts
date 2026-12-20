@@ -1,5 +1,7 @@
-import { createWorkspaceValidationHandlers } from "@/server/http";
+import { createWorkspaceValidationHandlers, sharedApiRateLimiter } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
-export const { POST } = createWorkspaceValidationHandlers();
+export const { POST } = createWorkspaceValidationHandlers({
+  rateLimiter: sharedApiRateLimiter,
+});

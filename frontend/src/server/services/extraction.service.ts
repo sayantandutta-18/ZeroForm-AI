@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { ExtractionRecord, ImportBatch, Uuid } from "@/types";
 import type { WorkspaceRepository } from "../repositories/index.ts";
 import { SCHEMA_LIMITS } from "../schemas.ts";
+import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
   assertServerOnlyServiceContext,
@@ -97,10 +98,16 @@ function hasValidMagicSignature(mimeType: string, bytes: Uint8Array): boolean {
 export class DocumentExtractionService {
   private readonly repository: WorkspaceRepository;
   private readonly extractorPort?: DocumentExtractorPort;
+  private readonly aiTimeoutMs: number;
 
-  constructor(repository: WorkspaceRepository, extractorPort?: DocumentExtractorPort) {
+  constructor(
+    repository: WorkspaceRepository,
+    extractorPort?: DocumentExtractorPort,
+    aiTimeoutMs: number = DEFAULT_AI_TIMEOUT_MS
+  ) {
     this.repository = repository;
     this.extractorPort = extractorPort;
+    this.aiTimeoutMs = aiTimeoutMs;
   }
 
   async extractDocument(
@@ -194,13 +201,19 @@ export class DocumentExtractionService {
       };
     }
 
-    const extracted = await this.extractorPort.extractDocument({
-      workspaceId: workspace.id,
-      workflowKind: workspace.workflowKind,
-      fileName: input.fileName,
-      mimeType: normalizedMime,
-      bytes: input.bytes,
-    });
+    const extractor = this.extractorPort;
+    const extracted = await runWithTimeout(
+      () =>
+        extractor.extractDocument({
+          workspaceId: workspace.id,
+          workflowKind: workspace.workflowKind,
+          fileName: input.fileName,
+          mimeType: normalizedMime,
+          bytes: input.bytes,
+        }),
+      this.aiTimeoutMs,
+      `Document extraction timed out after ${this.aiTimeoutMs}ms.`
+    );
 
     const boundedRecords = extracted.records.slice(0, SCHEMA_LIMITS.maxImportRows).map((item) => {
       const clampedConfidence = Math.max(0, Math.min(1, item.confidence));

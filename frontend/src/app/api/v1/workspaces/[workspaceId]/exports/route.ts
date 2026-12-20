@@ -1,5 +1,7 @@
-import { createWorkspaceExportHandlers } from "@/server/http";
+import { createWorkspaceExportHandlers, sharedApiRateLimiter } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
-export const { GET, POST } = createWorkspaceExportHandlers();
+export const { GET, POST } = createWorkspaceExportHandlers({
+  rateLimiter: sharedApiRateLimiter,
+});
