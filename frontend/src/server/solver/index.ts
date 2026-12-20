@@ -232,3 +232,12 @@ export {
   type StructuredLogEntry,
   type ValidationTelemetry,
 } from "./observability.ts";
+
+export {
+  PERFORMANCE_BUDGETS,
+  evaluateDatasetBudget,
+  paginateRenderItems,
+  runBoundedSolverWithCancellation,
+  type DatasetBudgetCheck,
+  type PaginatedSlice,
+} from "./resilience.ts";
