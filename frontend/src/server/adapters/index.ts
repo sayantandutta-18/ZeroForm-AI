@@ -34,6 +34,7 @@ export {
 
 export {
   AccessControlError,
+  assertCanCreateWorkspace,
   assertWorkspaceAccess,
   type AccessPrincipal,
   type WorkspaceAccessAction,

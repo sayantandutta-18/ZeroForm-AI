@@ -28,6 +28,43 @@ export class AccessControlError extends Error {
   }
 }
 
+export function assertCanCreateWorkspace(
+  principal: AccessPrincipal,
+  isDemoRequested?: boolean
+): void {
+  if (principal.isDemoMode && !principal.isAuthenticated) {
+    return;
+  }
+
+  if (!principal.isAuthenticated || !principal.userId || !principal.institutionId) {
+    throw new AccessControlError(
+      "UNAUTHENTICATED",
+      401,
+      "Authentication is required to create a workspace."
+    );
+  }
+
+  if (principal.role === "demo_user" && isDemoRequested === false) {
+    throw new AccessControlError(
+      "FORBIDDEN",
+      403,
+      "Demo accounts can create only synthetic demo workspaces."
+    );
+  }
+
+  if (
+    principal.role === "viewer" ||
+    principal.role === "auditor" ||
+    principal.role === "reviewer"
+  ) {
+    throw new AccessControlError(
+      "FORBIDDEN",
+      403,
+      `Role "${principal.role}" does not have permission to create workspaces.`
+    );
+  }
+}
+
 export function assertWorkspaceAccess(
   principal: AccessPrincipal,
   workspace: Pick<Workspace, "id" | "institutionId" | "ownerUserId" | "isDemo">,
@@ -67,6 +104,8 @@ export function assertWorkspaceAccess(
   const isOwner = principal.userId === workspace.ownerUserId;
   const isInstitutionAdmin = principal.role === "owner" || principal.role === "admin";
   const isInstitutionAuditor = principal.role === "auditor";
+  const isReadOnlyRole =
+    principal.role === "viewer" || principal.role === "auditor" || principal.role === "reviewer";
 
   if (action === "read") {
     if (!isOwner && !isInstitutionAdmin && !isInstitutionAuditor) {
@@ -77,6 +116,14 @@ export function assertWorkspaceAccess(
       );
     }
     return;
+  }
+
+  if (isReadOnlyRole && !isInstitutionAdmin) {
+    throw new AccessControlError(
+      "FORBIDDEN",
+      403,
+      `Role "${principal.role}" has read-only workspace permissions.`
+    );
   }
 
   if (!isOwner && !isInstitutionAdmin) {
