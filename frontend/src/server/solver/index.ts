@@ -169,3 +169,12 @@ export {
   type TeacherModelValidationResult,
   type TeacherScheduleModel,
 } from "./teacher-model.ts";
+
+export {
+  TEACHER_GENERATOR_ALGORITHM,
+  generateTeacherSchedule,
+  validateTeacherSchedule,
+  type GenerateTeacherScheduleOptions,
+  type GenerateTeacherScheduleResult,
+  type ValidateTeacherScheduleInput,
+} from "./teacher-schedule.ts";
