@@ -202,3 +202,16 @@ export {
   type UnifiedValidationItem,
   type ValidateWorkflowInput,
 } from "./validation-report.ts";
+
+export {
+  ManualEditError,
+  applyManualAssignmentMove,
+  safeRegenerateAroundLocks,
+  toggleAssignmentLock,
+  type ApplyManualMoveOptions,
+  type ManualEditErrorCode,
+  type ManualEditResult,
+  type MoveDestination,
+  type SafeRegenerateOptions,
+  type SafeRegenerateResult,
+} from "./manual-edits.ts";
