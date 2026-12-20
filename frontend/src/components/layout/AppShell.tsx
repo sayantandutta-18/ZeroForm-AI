@@ -48,7 +48,7 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
             Platform
           </p>
           <ul className="mt-2 space-y-1">
-            {PRIMARY_NAV_ITEMS.map((item) => {
+            {PRIMARY_NAV_ITEMS.filter((item) => item.href !== "/").map((item) => {
               const active = isRouteActive(item.href);
               return (
                 <li key={item.href}>
@@ -113,6 +113,14 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
       </div>
     </nav>
   );
+
+  if (pathname === "/") {
+    return (
+      <main id="main-content" className="min-h-screen w-full bg-[#040308] text-slate-100">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
