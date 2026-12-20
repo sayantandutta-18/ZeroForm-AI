@@ -30,6 +30,7 @@ export interface InterpretConstraintResult {
   workspaceVersion: number;
   interpretationStatus: RuleInterpretationStatus;
   requiresConfirmation: true;
+  inputMode?: "text" | "voice";
   proposedConstraints: readonly ConstraintRule[];
   clarificationPrompt?: string;
   unsupportedReason?: string;
@@ -211,7 +212,12 @@ export class InterpretationService {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }
 
-    const instruction = parsed.data.instruction.trim();
+    const inputMode = parsed.data.inputMode ?? "text";
+    const transcriptConfidence = parsed.data.transcriptConfidence;
+    const instruction =
+      inputMode === "voice"
+        ? parsed.data.instruction.replace(/\s+/g, " ").trim()
+        : parsed.data.instruction.trim();
     const injectionCheck = detectPromptInjection(instruction);
     if (injectionCheck.blocked) {
       throw new ServiceError(
@@ -321,6 +327,12 @@ export class InterpretationService {
       proposedConstraints = [deterministic.rule];
     }
 
+    if (inputMode === "voice" && transcriptConfidence !== undefined && transcriptConfidence < 0.7) {
+      interpretationStatus = "ambiguous";
+      clarificationPrompt =
+        "Voice transcript confidence is low; please review and edit the text before confirming.";
+    }
+
     const existingConstraints = currentVersionSnapshot?.constraints ?? [];
     const contradiction = detectRuleContradictions({
       instruction,
@@ -361,6 +373,7 @@ export class InterpretationService {
       workspaceVersion: updated.workspace.currentVersion,
       interpretationStatus,
       requiresConfirmation: true,
+      inputMode,
       proposedConstraints,
       ...(clarificationPrompt ? { clarificationPrompt } : {}),
       usedAiProvider,
