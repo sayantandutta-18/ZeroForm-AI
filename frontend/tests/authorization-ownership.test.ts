@@ -375,7 +375,11 @@ test("CP-73 enforces ownership and role checks across all workspace and data API
 
   // 7. Spoofed client identity headers are ignored when NEXT_PUBLIC_DEMO_MODE=false
   const prevDemo = process.env.NEXT_PUBLIC_DEMO_MODE;
+  const prevSecret = process.env.SESSION_SECRET;
   process.env.NEXT_PUBLIC_DEMO_MODE = "false";
+  if (!process.env.SESSION_SECRET) {
+    process.env.SESSION_SECRET = "test-only-session-secret-minimum-32-chars";
+  }
   try {
     const spoofed = resolveRequestPrincipal(
       new Request("http://localhost/api/v1/workspaces", {
@@ -391,5 +395,7 @@ test("CP-73 enforces ownership and role checks across all workspace and data API
   } finally {
     if (prevDemo === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
     else process.env.NEXT_PUBLIC_DEMO_MODE = prevDemo;
+    if (prevSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = prevSecret;
   }
 });

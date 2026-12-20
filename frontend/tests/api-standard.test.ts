@@ -107,6 +107,7 @@ test("CP-32 handles malformed body, validation error, unauthorized, not-found, c
 
 test("CP-32 resolveRequestPrincipal respects demoMode and fails closed otherwise", () => {
   const originalDemo = process.env.NEXT_PUBLIC_DEMO_MODE;
+  const originalSecret = process.env.SESSION_SECRET;
   try {
     process.env.NEXT_PUBLIC_DEMO_MODE = "true";
     const demoPrincipal = resolveRequestPrincipal(new Request("http://localhost/api/v1/health"));
@@ -114,6 +115,9 @@ test("CP-32 resolveRequestPrincipal respects demoMode and fails closed otherwise
     assert.equal(demoPrincipal.isAuthenticated, false);
 
     process.env.NEXT_PUBLIC_DEMO_MODE = "false";
+    if (!process.env.SESSION_SECRET) {
+      process.env.SESSION_SECRET = "test-only-session-secret-minimum-32-chars";
+    }
     const strictPrincipal = resolveRequestPrincipal(new Request("http://localhost/api/v1/health"));
     assert.equal(strictPrincipal.isDemoMode, false);
     assert.equal(strictPrincipal.isAuthenticated, false);
@@ -122,6 +126,11 @@ test("CP-32 resolveRequestPrincipal respects demoMode and fails closed otherwise
       delete process.env.NEXT_PUBLIC_DEMO_MODE;
     } else {
       process.env.NEXT_PUBLIC_DEMO_MODE = originalDemo;
+    }
+    if (originalSecret === undefined) {
+      delete process.env.SESSION_SECRET;
+    } else {
+      process.env.SESSION_SECRET = originalSecret;
     }
   }
 });
