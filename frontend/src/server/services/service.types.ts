@@ -8,6 +8,7 @@ import type {
   ConstraintRule,
   GeneratedSchedule,
   InputDataset,
+  JsonObject,
   Uuid,
   ValidationReport,
   WorkflowKind,
@@ -98,4 +99,23 @@ export interface AiInterpreterPort {
     workflowKind: WorkflowKind;
     instruction: string;
   }): Promise<ConstraintRule[]>;
+}
+
+export interface ExtractedDocumentItem {
+  recordType: string;
+  pageNumber?: number;
+  rawPayload: JsonObject;
+  normalizedPayload: JsonObject;
+  confidence: number;
+}
+
+export interface DocumentExtractorPort {
+  readonly providerName: string;
+  extractDocument(input: {
+    workspaceId: Uuid;
+    workflowKind: WorkflowKind;
+    fileName: string;
+    mimeType: string;
+    bytes: Uint8Array;
+  }): Promise<{ records: readonly ExtractedDocumentItem[] }>;
 }

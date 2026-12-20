@@ -10,10 +10,16 @@ import { getDefaultPersistenceAdapter, type PersistenceAdapter } from "../adapte
 import { getSafeEnvSummary, getServerEnv, type SafeEnvSummary } from "../env.ts";
 import { createWorkspaceRepository, type WorkspaceRepository } from "../repositories/index.ts";
 import { ExportService } from "./export.service.ts";
+import { DocumentExtractionService } from "./extraction.service.ts";
 import { GenerationService } from "./generation.service.ts";
 import { ImportService } from "./import.service.ts";
 import { InterpretationService } from "./interpretation.service.ts";
-import type { AiInterpreterPort, SolverPort, ValidatorPort } from "./service.types.ts";
+import type {
+  AiInterpreterPort,
+  DocumentExtractorPort,
+  SolverPort,
+  ValidatorPort,
+} from "./service.types.ts";
 import { ValidationService } from "./validation.service.ts";
 import { WorkspaceService } from "./workspace.service.ts";
 
@@ -22,6 +28,8 @@ export {
   assertServerOnlyServiceContext,
   mapDomainErrorToServiceError,
   type AiInterpreterPort,
+  type DocumentExtractorPort,
+  type ExtractedDocumentItem,
   type ServiceContext,
   type SolverPort,
   type ValidatorPort,
@@ -34,7 +42,19 @@ export {
   type ImportRowError,
   type RawCsvUploadInput,
 } from "./import.service.ts";
-export { InterpretationService } from "./interpretation.service.ts";
+export {
+  DocumentExtractionService,
+  LOW_CONFIDENCE_THRESHOLD,
+  type DocumentExtractionResult,
+  type DocumentExtractionStatus,
+  type DocumentExtractionUploadInput,
+} from "./extraction.service.ts";
+export {
+  InterpretationService,
+  type ConfirmConstraintResult,
+  type InterpretConstraintResult,
+  type RuleInterpretationStatus,
+} from "./interpretation.service.ts";
 export { ValidationService } from "./validation.service.ts";
 export { GenerationService } from "./generation.service.ts";
 export { ExportService, type GeneratedExportArtifact } from "./export.service.ts";
@@ -44,6 +64,7 @@ export interface ServerServicesContainer {
   repository: WorkspaceRepository;
   workspaces: WorkspaceService;
   imports: ImportService;
+  extractions: DocumentExtractionService;
   interpretation: InterpretationService;
   validation: ValidationService;
   generation: GenerationService;
@@ -55,6 +76,7 @@ export interface CreateServerServicesOptions {
   solverPort?: SolverPort;
   validatorPort?: ValidatorPort;
   aiInterpreter?: AiInterpreterPort;
+  documentExtractor?: DocumentExtractorPort;
 }
 
 export function createServerServices(
@@ -69,6 +91,7 @@ export function createServerServices(
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
+    extractions: new DocumentExtractionService(repository, options.documentExtractor),
     interpretation: new InterpretationService(repository, options.aiInterpreter),
     validation: new ValidationService(repository, options.validatorPort),
     generation: new GenerationService(repository, options.solverPort),

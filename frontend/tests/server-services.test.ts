@@ -67,25 +67,25 @@ test("CP-31 createServerServices wires all 6 server services cleanly", async () 
   );
   assert.equal(interpreted.proposedConstraints[0]?.confirmationStatus, "pending_confirmation");
 
-  // Generate schedule (creates pre-generation snapshot v3 -> v4 -> v5)
+  // Generate schedule (creates pre-generation snapshot v4 -> v5 -> v6)
   const generated = await services.generation.generateSchedule(CTX, created.workspace.id, {
-    expectedVersion: imported.workspaceVersion,
+    expectedVersion: interpreted.workspaceVersion,
   });
   assert.equal(generated.workspace.status, "GENERATED");
-  assert.equal(generated.workspace.currentVersion, 5);
+  assert.equal(generated.workspace.currentVersion, 6);
 
-  // Validate workspace (v5 -> v6)
+  // Validate workspace (v6 -> v7)
   const report = await services.validation.validateWorkspace(CTX, created.workspace.id, {
-    expectedVersion: 5,
+    expectedVersion: 6,
   });
   assert.equal(report.isValid, true);
 
-  // Export CSV (at v6)
+  // Export CSV (at v7)
   const exported = await services.exports.exportWorkspace(CTX, created.workspace.id, {
-    expectedVersion: 6,
+    expectedVersion: 7,
     format: "csv",
   });
-  assert.equal(exported.fileName, "course-planner-v6.csv");
+  assert.equal(exported.fileName, "course-planner-v7.csv");
   assert.equal(exported.mimeType.includes("text/csv"), true);
 });
 
