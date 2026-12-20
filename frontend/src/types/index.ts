@@ -25,5 +25,10 @@ export type PlanLifecycleState =
 export interface WorkflowModuleDescriptor {
   id: WorkflowKind;
   title: string;
+  shortTitle: string;
   routeSlug: string;
+  href: string;
+  summary: string;
+  inputsSummary: string;
+  outputsSummary: string;
 }

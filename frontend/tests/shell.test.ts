@@ -30,7 +30,7 @@ test("AppShell provides accessible skip link, responsive drawer controls, and no
   assert.equal(shellSource.includes('id="main-content"'), true);
   assert.equal(shellSource.includes("aria-expanded={mobileNavOpen}"), true);
   assert.equal(shellSource.includes('aria-controls="mobile-sidebar-drawer"'), true);
-  assert.equal(shellSource.includes('aria-disabled="true"'), true);
+  assert.equal(shellSource.includes('aria-current={active ? "page" : undefined}'), true);
   assert.equal(shellSource.includes('href="#"'), false);
 });
 
