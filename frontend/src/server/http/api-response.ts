@@ -50,6 +50,18 @@ function buildBaseHeaders(requestId: string, extra?: HeadersInit): Headers {
   if (!headers.has("cache-control")) {
     headers.set("cache-control", "no-store");
   }
+  if (!headers.has("x-content-type-options")) {
+    headers.set("x-content-type-options", "nosniff");
+  }
+  if (!headers.has("x-frame-options")) {
+    headers.set("x-frame-options", "DENY");
+  }
+  if (!headers.has("referrer-policy")) {
+    headers.set("referrer-policy", "no-referrer");
+  }
+  if (!headers.has("content-security-policy")) {
+    headers.set("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
+  }
   return headers;
 }
 
