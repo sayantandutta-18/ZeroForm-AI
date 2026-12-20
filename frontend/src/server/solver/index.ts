@@ -106,3 +106,10 @@ export {
 } from "./cbcs-model.ts";
 
 export { validateCbcsSchedule, type ValidateCbcsScheduleInput } from "./cbcs-validator.ts";
+
+export {
+  CBCS_GENERATOR_ALGORITHM,
+  generateCbcsSchedule,
+  type GenerateCbcsScheduleOptions,
+  type GenerateCbcsScheduleResult,
+} from "./cbcs-generator.ts";
