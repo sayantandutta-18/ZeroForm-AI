@@ -28,3 +28,5 @@ export { createWorkspaceExtractionHandlers } from "./extraction-handlers.ts";
 export { createWorkspaceValidationHandlers } from "./validation-handlers.ts";
 
 export { createWorkspaceGenerationHandlers } from "./generation-handlers.ts";
+
+export { createWorkspaceExportHandlers } from "./export-handlers.ts";
