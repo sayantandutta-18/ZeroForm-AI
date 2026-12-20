@@ -22,3 +22,5 @@ export {
 export { createWorkspaceImportHandlers } from "./import-handlers.ts";
 
 export { createWorkspaceConstraintHandlers } from "./constraint-handlers.ts";
+
+export { createWorkspaceExtractionHandlers } from "./extraction-handlers.ts";
