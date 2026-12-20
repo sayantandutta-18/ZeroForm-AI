@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FormValidationShowcase } from "@/components/ui/FormValidationShowcase";
 import { PrimitivesShowcase } from "@/components/ui/PrimitivesShowcase";
 import { ShellLoadingState } from "@/components";
 import { WORKFLOW_MODULES } from "@/features";
@@ -137,6 +138,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
 
       <PrimitivesShowcase />
+
+      <FormValidationShowcase />
     </div>
   );
 }
