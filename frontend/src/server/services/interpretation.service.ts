@@ -12,6 +12,7 @@ import {
   interpretConstraintRequestSchema,
   validateWithSchema,
 } from "../schemas.ts";
+import { isAiUnavailableError } from "./ai-fallback.ts";
 import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
@@ -34,6 +35,8 @@ export interface InterpretConstraintResult {
   contradictionReason?: string;
   conflictingConstraintIds?: readonly Uuid[];
   usedAiProvider: boolean;
+  aiFeatureAvailable: boolean;
+  fallbackNotice?: string;
 }
 
 export interface ConfirmConstraintResult {
@@ -258,6 +261,7 @@ export class InterpretationService {
         proposedConstraints: [],
         unsupportedReason,
         usedAiProvider: false,
+        aiFeatureAvailable: Boolean(this.aiInterpreter),
       };
     }
 
@@ -265,35 +269,56 @@ export class InterpretationService {
     let clarificationPrompt: string | undefined;
     let proposedConstraints: ConstraintRule[];
     let usedAiProvider = false;
+    let aiFeatureAvailable = Boolean(this.aiInterpreter);
+    let fallbackNotice: string | undefined;
 
     if (this.aiInterpreter) {
-      const interpreter = this.aiInterpreter;
-      const aiProposals = await runWithTimeout(
-        () =>
-          interpreter.interpretInstruction({
-            workspaceId: workspace.id,
-            workflowKind: workspace.workflowKind,
-            instruction,
-          }),
-        this.aiTimeoutMs,
-        `AI rule interpretation timed out after ${this.aiTimeoutMs}ms.`
-      );
-      usedAiProvider = true;
-      proposedConstraints = aiProposals.map((rule) => ({
-        ...rule,
-        workspaceId: workspace.id,
-        workflowKind: workspace.workflowKind,
-        confirmationStatus: "pending_confirmation",
-        confirmedBy: null,
-        confirmedAt: null,
-        isEnabled: false,
-      }));
-      if (proposedConstraints.some((r) => (r.confidence ?? 0) < 0.6)) {
-        interpretationStatus = "ambiguous";
-        clarificationPrompt =
-          "One or more interpreted rules have low confidence and require explicit confirmation.";
+      try {
+        const interpreter = this.aiInterpreter;
+        const aiProposals = await runWithTimeout(
+          () =>
+            interpreter.interpretInstruction({
+              workspaceId: workspace.id,
+              workflowKind: workspace.workflowKind,
+              instruction,
+            }),
+          this.aiTimeoutMs,
+          `AI rule interpretation timed out after ${this.aiTimeoutMs}ms.`
+        );
+        usedAiProvider = true;
+        proposedConstraints = aiProposals.map((rule) => ({
+          ...rule,
+          workspaceId: workspace.id,
+          workflowKind: workspace.workflowKind,
+          confirmationStatus: "pending_confirmation",
+          confirmedBy: null,
+          confirmedAt: null,
+          isEnabled: false,
+        }));
+        if (proposedConstraints.some((r) => (r.confidence ?? 0) < 0.6)) {
+          interpretationStatus = "ambiguous";
+          clarificationPrompt =
+            "One or more interpreted rules have low confidence and require explicit confirmation.";
+        }
+      } catch (error) {
+        if (!isAiUnavailableError(error)) {
+          throw error;
+        }
+        aiFeatureAvailable = false;
+        fallbackNotice =
+          "AI rule interpreter unavailable; parsed rule deterministically for manual confirmation.";
+        const deterministic = buildDeterministicProposal(
+          workspace.id,
+          workspace.workflowKind,
+          instruction
+        );
+        interpretationStatus = deterministic.status;
+        clarificationPrompt = deterministic.clarificationPrompt;
+        proposedConstraints = [deterministic.rule];
       }
     } else {
+      fallbackNotice =
+        "AI rule interpreter is disabled; deterministic rule parser active (confirmation required).";
       const deterministic = buildDeterministicProposal(
         workspace.id,
         workspace.workflowKind,
@@ -323,6 +348,8 @@ export class InterpretationService {
           contradiction.reason ??
           "Resolve the contradiction with existing rules or specify non-conflicting bounds.",
         usedAiProvider,
+        aiFeatureAvailable,
+        ...(fallbackNotice ? { fallbackNotice } : {}),
       };
     }
 
@@ -345,6 +372,8 @@ export class InterpretationService {
       proposedConstraints,
       ...(clarificationPrompt ? { clarificationPrompt } : {}),
       usedAiProvider,
+      aiFeatureAvailable,
+      ...(fallbackNotice ? { fallbackNotice } : {}),
     };
   }
 
