@@ -128,3 +128,12 @@ export {
   type ExamRoomSummary,
   type ExamSeatingModel,
 } from "./exam-model.ts";
+
+export {
+  EXAM_GENERATOR_ALGORITHM,
+  generateExamSeating,
+  validateExamSeating,
+  type GenerateExamSeatingOptions,
+  type GenerateExamSeatingResult,
+  type ValidateExamSeatingInput,
+} from "./exam-seating.ts";
