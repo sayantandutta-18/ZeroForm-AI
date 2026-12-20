@@ -36,7 +36,10 @@ export interface DocumentExtractionResult {
   fallbackReason?: string;
   lowConfidenceCount: number;
   batch: ImportBatch;
-  records: readonly (ExtractionRecord & { requiresReview: boolean })[];
+  records: readonly (ExtractionRecord & {
+    requiresReview: boolean;
+    lowConfidenceFields?: readonly string[];
+  })[];
 }
 
 const SUPPORTED_EXTENSIONS: Record<string, readonly string[]> = {
@@ -215,27 +218,60 @@ export class DocumentExtractionService {
       `Document extraction timed out after ${this.aiTimeoutMs}ms.`
     );
 
-    const boundedRecords = extracted.records.slice(0, SCHEMA_LIMITS.maxImportRows).map((item) => {
-      const clampedConfidence = Math.max(0, Math.min(1, item.confidence));
-      const requiresReview = clampedConfidence < LOW_CONFIDENCE_THRESHOLD;
-      return {
-        id: randomUUID(),
-        importBatchId: batchId,
-        workspaceId: workspace.id,
-        recordType: item.recordType || workspace.workflowKind,
-        sourceRef: {
-          fileName: input.fileName,
-          ...(item.pageNumber !== undefined ? { pageNumber: item.pageNumber } : {}),
-        },
-        rawPayload: item.rawPayload,
-        normalizedPayload: item.normalizedPayload,
-        confidence: clampedConfidence,
-        reviewStatus: "pending" as const,
-        correctedBy: null,
-        correctedAt: null,
-        requiresReview,
-      };
-    });
+    if (!Array.isArray(extracted?.records)) {
+      throw new ServiceError(
+        "AI_PROVIDER_ERROR",
+        502,
+        "Document extractor returned malformed output: 'records' array is required."
+      );
+    }
+
+    const boundedRecords = extracted.records
+      .slice(0, SCHEMA_LIMITS.maxImportRows)
+      .map((item, idx) => {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.confidence !== "number" ||
+          !Number.isFinite(item.confidence) ||
+          !item.rawPayload ||
+          typeof item.rawPayload !== "object" ||
+          Array.isArray(item.rawPayload) ||
+          !item.normalizedPayload ||
+          typeof item.normalizedPayload !== "object" ||
+          Array.isArray(item.normalizedPayload) ||
+          (item.recordType && item.recordType !== workspace.workflowKind)
+        ) {
+          throw new ServiceError(
+            "AI_PROVIDER_ERROR",
+            502,
+            `Extracted record #${idx + 1} failed structural integrity checks and was rejected.`
+          );
+        }
+
+        const clampedConfidence = Math.max(0, Math.min(1, item.confidence));
+        const lowConfidenceFields = item.lowConfidenceFields ?? [];
+        const requiresReview =
+          clampedConfidence < LOW_CONFIDENCE_THRESHOLD || lowConfidenceFields.length > 0;
+        return {
+          id: randomUUID(),
+          importBatchId: batchId,
+          workspaceId: workspace.id,
+          recordType: item.recordType || workspace.workflowKind,
+          sourceRef: {
+            fileName: input.fileName,
+            ...(item.pageNumber !== undefined ? { pageNumber: item.pageNumber } : {}),
+          },
+          rawPayload: item.rawPayload,
+          normalizedPayload: item.normalizedPayload,
+          confidence: clampedConfidence,
+          reviewStatus: "pending" as const,
+          correctedBy: null,
+          correctedAt: null,
+          requiresReview,
+          ...(lowConfidenceFields.length > 0 ? { lowConfidenceFields } : {}),
+        };
+      });
 
     const lowConfidenceCount = boundedRecords.filter((record) => record.requiresReview).length;
     const batch: ImportBatch = {
