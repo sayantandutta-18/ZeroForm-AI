@@ -7,6 +7,10 @@ import { randomUUID } from "node:crypto";
 import type {
   AuditAction,
   AuditEvent,
+  ExtractionRecord,
+  ExtractionReviewStatus,
+  ImportBatch,
+  ImportBatchStatus,
   JsonObject,
   Uuid,
   Workspace,
@@ -17,11 +21,14 @@ import {
   AccessControlError,
   EntityNotFoundError,
   PublishedImmutableError,
+  VersionConflictError,
   assertWorkspaceAccess,
   getDefaultPersistenceAdapter,
   type AccessPrincipal,
   type PersistenceAdapter,
   type RepositoryContext,
+  type TrackedExtractionRecord,
+  type WorkspaceImportProvenance,
 } from "../adapters/index.ts";
 import {
   DEMO_ACTOR_ID,
@@ -380,6 +387,153 @@ export class PersistenceWorkspaceRepository implements WorkspaceRepository {
       return events;
     }
     return events.filter((event) => event.actorId === ctx.actorId);
+  }
+
+  async saveImportProvenance(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    input: {
+      batch: ImportBatch;
+      records: readonly ExtractionRecord[];
+      requestId?: string;
+    }
+  ): Promise<void> {
+    const { ctx } = await this.getAuthorizedWorkspace(principal, workspaceId, "write");
+    const tracked: TrackedExtractionRecord[] = input.records.map((rec) => ({
+      ...rec,
+      correctionHistory: [],
+    }));
+    if (this.adapter.saveImportProvenance) {
+      await this.adapter.saveImportProvenance(ctx, workspaceId, {
+        batch: input.batch,
+        records: tracked,
+      });
+    }
+    await this.recordAudit(
+      ctx,
+      "import.uploaded",
+      "import_batch",
+      input.batch.id,
+      workspaceId,
+      {
+        fileName: input.batch.fileName,
+        sourceKind: input.batch.sourceKind,
+        rowCount: input.batch.rowCount,
+        errorCount: input.batch.errorCount,
+      },
+      input.requestId
+    );
+  }
+
+  async getImportProvenance(
+    principal: AccessPrincipal,
+    workspaceId: Uuid
+  ): Promise<WorkspaceImportProvenance> {
+    const { ctx } = await this.getAuthorizedWorkspace(principal, workspaceId, "read");
+    if (!this.adapter.getImportProvenance) {
+      return { batches: [], records: [] };
+    }
+    return this.adapter.getImportProvenance(ctx, workspaceId);
+  }
+
+  async reviewExtractionRecord(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    recordId: Uuid,
+    input: {
+      expectedVersion: number;
+      reviewStatus: Exclude<ExtractionReviewStatus, "pending">;
+      normalizedPayload?: JsonObject;
+      requestId?: string;
+    }
+  ): Promise<{ workspace: WorkspaceWithVersion; record: TrackedExtractionRecord }> {
+    const { ctx, workspace } = await this.getAuthorizedWorkspace(principal, workspaceId, "write");
+    if (workspace.status === "ARCHIVED" || workspace.publishedVersion !== null) {
+      throw new PublishedImmutableError(workspaceId, "modified after archive/publish");
+    }
+    if (workspace.currentVersion !== input.expectedVersion) {
+      throw new VersionConflictError(workspaceId, input.expectedVersion, workspace.currentVersion);
+    }
+
+    const provenance = this.adapter.getImportProvenance
+      ? await this.adapter.getImportProvenance(ctx, workspaceId)
+      : { batches: [], records: [] };
+
+    const target = provenance.records.find((r) => r.id === recordId);
+    if (!target) {
+      throw new EntityNotFoundError("ExtractionRecord", recordId);
+    }
+
+    const now = new Date().toISOString();
+    const nextPayload = input.normalizedPayload ?? target.normalizedPayload;
+    const historyEntry = {
+      id: randomUUID(),
+      recordId: target.id,
+      previousStatus: target.reviewStatus,
+      nextStatus: input.reviewStatus,
+      previousPayload: structuredClone(target.normalizedPayload),
+      nextPayload: structuredClone(nextPayload),
+      correctedBy: ctx.actorId,
+      correctedAt: now,
+    };
+
+    const updatedRecord: TrackedExtractionRecord = {
+      ...target,
+      reviewStatus: input.reviewStatus,
+      normalizedPayload: nextPayload,
+      correctedBy: ctx.actorId,
+      correctedAt: now,
+      correctionHistory: [...target.correctionHistory, historyEntry],
+    };
+
+    if (this.adapter.saveExtractionRecord) {
+      await this.adapter.saveExtractionRecord(ctx, updatedRecord);
+    }
+
+    const updatedWorkspace = await this.update(principal, workspaceId, input.expectedVersion, {
+      status: workspace.status,
+      changeSummary: `Reviewed imported record ${recordId} (${input.reviewStatus})`,
+      requestId: input.requestId,
+    });
+
+    await this.recordAudit(
+      ctx,
+      "import.corrected",
+      "extraction_record",
+      recordId,
+      workspaceId,
+      {
+        importBatchId: target.importBatchId,
+        previousStatus: target.reviewStatus,
+        nextStatus: input.reviewStatus,
+        fileName: target.sourceRef.fileName,
+        ...(target.sourceRef.rowNumber !== undefined
+          ? { rowNumber: target.sourceRef.rowNumber }
+          : {}),
+        ...(target.sourceRef.pageNumber !== undefined
+          ? { pageNumber: target.sourceRef.pageNumber }
+          : {}),
+      },
+      input.requestId
+    );
+
+    return {
+      workspace: updatedWorkspace,
+      record: updatedRecord,
+    };
+  }
+
+  async markImportBatchStatus(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    batchId: Uuid,
+    status: ImportBatchStatus
+  ): Promise<ImportBatch | null> {
+    const { ctx } = await this.getAuthorizedWorkspace(principal, workspaceId, "write");
+    if (!this.adapter.updateImportBatchStatus) {
+      return null;
+    }
+    return this.adapter.updateImportBatchStatus(ctx, workspaceId, batchId, status);
   }
 }
 

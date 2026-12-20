@@ -41,6 +41,7 @@ import { createWorkspaceRepository, type WorkspaceRepository } from "../reposito
 import { ExportService } from "./export.service.ts";
 import { DocumentExtractionService } from "./extraction.service.ts";
 import { GenerationService } from "./generation.service.ts";
+import { ImportProvenanceService } from "./import-provenance.service.ts";
 import { ImportService } from "./import.service.ts";
 import { InterpretationService } from "./interpretation.service.ts";
 import type {
@@ -72,6 +73,13 @@ export {
   type CsvNormalizationError,
   type NormalizedCsvRowResult,
 } from "./csv-normalization.ts";
+export {
+  ImportProvenanceService,
+  type ApplyReviewedBatchResult,
+  type ProvenanceSummaryCounts,
+  type ReviewExtractionRecordResult,
+  type WorkspaceProvenanceResult,
+} from "./import-provenance.service.ts";
 export {
   ImportService,
   type CsvImportPreviewResult,
@@ -117,6 +125,7 @@ export interface ServerServicesContainer {
   repository: WorkspaceRepository;
   workspaces: WorkspaceService;
   imports: ImportService;
+  provenance: ImportProvenanceService;
   extractions: DocumentExtractionService;
   interpretation: InterpretationService;
   validation: ValidationService;
@@ -156,6 +165,7 @@ export function createServerServices(
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
+    provenance: new ImportProvenanceService(repository),
     extractions: new DocumentExtractionService(repository, resolvedExtractor, options.aiTimeoutMs),
     interpretation: new InterpretationService(repository, resolvedInterpreter, options.aiTimeoutMs),
     validation: new ValidationService(repository, options.validatorPort),

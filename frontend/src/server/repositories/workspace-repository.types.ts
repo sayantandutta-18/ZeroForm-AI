@@ -6,8 +6,13 @@
 import type {
   AuditEvent,
   ConstraintRule,
+  ExtractionRecord,
+  ExtractionReviewStatus,
   GeneratedSchedule,
+  ImportBatch,
+  ImportBatchStatus,
   InputDataset,
+  JsonObject,
   PlanLifecycleState,
   Uuid,
   ValidationReport,
@@ -16,7 +21,11 @@ import type {
   WorkspaceSummary,
   WorkspaceVersion,
 } from "@/types";
-import type { AccessPrincipal } from "../adapters/index.ts";
+import type {
+  AccessPrincipal,
+  TrackedExtractionRecord,
+  WorkspaceImportProvenance,
+} from "../adapters/index.ts";
 
 export const DEMO_INSTITUTION_ID: Uuid = "00000000-0000-4000-8000-000000000001";
 export const DEMO_ACTOR_ID: Uuid = "00000000-0000-4000-8000-000000000002";
@@ -92,4 +101,34 @@ export interface WorkspaceRepository {
   ): Promise<Workspace>;
   delete(principal: AccessPrincipal, workspaceId: Uuid, requestId?: string): Promise<void>;
   listAuditEvents(principal: AccessPrincipal, workspaceId?: Uuid): Promise<AuditEvent[]>;
+  saveImportProvenance?(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    input: {
+      batch: ImportBatch;
+      records: readonly ExtractionRecord[];
+      requestId?: string;
+    }
+  ): Promise<void>;
+  getImportProvenance?(
+    principal: AccessPrincipal,
+    workspaceId: Uuid
+  ): Promise<WorkspaceImportProvenance>;
+  reviewExtractionRecord?(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    recordId: Uuid,
+    input: {
+      expectedVersion: number;
+      reviewStatus: Exclude<ExtractionReviewStatus, "pending">;
+      normalizedPayload?: JsonObject;
+      requestId?: string;
+    }
+  ): Promise<{ workspace: WorkspaceWithVersion; record: TrackedExtractionRecord }>;
+  markImportBatchStatus?(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    batchId: Uuid,
+    status: ImportBatchStatus
+  ): Promise<ImportBatch | null>;
 }

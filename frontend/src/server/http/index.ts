@@ -48,3 +48,9 @@ export { createWorkspaceGenerationHandlers } from "./generation-handlers.ts";
 export { createWorkspaceExportHandlers } from "./export-handlers.ts";
 
 export { createHealthHandlers } from "./health-handlers.ts";
+
+export {
+  createExtractionRecordHandlers,
+  createWorkspaceProvenanceHandlers,
+  type ExtractionRecordRouteContext,
+} from "./provenance-handlers.ts";

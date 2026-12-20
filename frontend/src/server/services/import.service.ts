@@ -401,6 +401,14 @@ export class ImportService {
       }
     );
 
+    if (this.repository.saveImportProvenance) {
+      await this.repository.saveImportProvenance(ctx.principal, workspace.id, {
+        batch,
+        records,
+        requestId: ctx.requestId,
+      });
+    }
+
     return {
       workspaceId: updated.workspace.id,
       workspaceVersion: updated.workspace.currentVersion,
