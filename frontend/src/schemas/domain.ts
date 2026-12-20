@@ -383,3 +383,47 @@ export const createExportRequestSchema = z.strictObject({
   expectedVersion: z.number().int().min(1),
   format: exportFormatSchema,
 });
+
+export const autosaveStatusSchema = z.enum([
+  "idle",
+  "dirty",
+  "saving",
+  "saved",
+  "conflict",
+  "error",
+]);
+
+export const saveReasonSchema = z.enum([
+  "autosave",
+  "manual_save",
+  "pre_generation",
+  "major_edit",
+  "restore",
+]);
+
+export const autosaveWorkspaceRequestSchema = z
+  .strictObject({
+    expectedVersion: z.number().int().min(1),
+    reason: saveReasonSchema.default("autosave"),
+    title: boundedString(SCHEMA_LIMITS.titleMin, SCHEMA_LIMITS.titleMax).optional(),
+    description: boundedString(1, SCHEMA_LIMITS.descriptionMax).optional(),
+    inputPayload: workflowInputPayloadSchema.optional(),
+    constraints: z.array(constraintRuleSchema).max(SCHEMA_LIMITS.maxConstraints).optional(),
+    changeSummary: boundedString(1, 500).optional(),
+  })
+  .refine(
+    (dto) =>
+      dto.title !== undefined ||
+      dto.description !== undefined ||
+      dto.inputPayload !== undefined ||
+      dto.constraints !== undefined,
+    {
+      message: "Autosave requires at least one modified workspace field",
+    }
+  );
+
+export const restoreWorkspaceVersionRequestSchema = z.strictObject({
+  expectedVersion: z.number().int().min(1),
+  targetVersionNumber: z.number().int().min(1),
+  reason: boundedString(1, SCHEMA_LIMITS.reasonMax).optional(),
+});

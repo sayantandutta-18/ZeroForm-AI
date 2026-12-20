@@ -1,5 +1,72 @@
 /**
- * Server-side application service boundary (CP-07).
+ * Server-side application service boundary (CP-07 / CP-31).
  * Orchestrates validated inputs, domain solver calls, and repository adapters.
+ * Secrets stay server-side; route handlers stay thin and call these services.
  */
+
 export const SERVER_SERVICES_LAYER = "server-services" as const;
+
+import { getDefaultPersistenceAdapter, type PersistenceAdapter } from "../adapters/index.ts";
+import { getSafeEnvSummary, getServerEnv, type SafeEnvSummary } from "../env.ts";
+import { createWorkspaceRepository, type WorkspaceRepository } from "../repositories/index.ts";
+import { ExportService } from "./export.service.ts";
+import { GenerationService } from "./generation.service.ts";
+import { ImportService } from "./import.service.ts";
+import { InterpretationService } from "./interpretation.service.ts";
+import type { AiInterpreterPort, SolverPort, ValidatorPort } from "./service.types.ts";
+import { ValidationService } from "./validation.service.ts";
+import { WorkspaceService } from "./workspace.service.ts";
+
+export {
+  ServiceError,
+  assertServerOnlyServiceContext,
+  mapDomainErrorToServiceError,
+  type AiInterpreterPort,
+  type ServiceContext,
+  type SolverPort,
+  type ValidatorPort,
+} from "./service.types.ts";
+
+export { WorkspaceService } from "./workspace.service.ts";
+export { ImportService, type CsvImportPreviewResult } from "./import.service.ts";
+export { InterpretationService } from "./interpretation.service.ts";
+export { ValidationService } from "./validation.service.ts";
+export { GenerationService } from "./generation.service.ts";
+export { ExportService, type GeneratedExportArtifact } from "./export.service.ts";
+
+export interface ServerServicesContainer {
+  envSummary: SafeEnvSummary;
+  repository: WorkspaceRepository;
+  workspaces: WorkspaceService;
+  imports: ImportService;
+  interpretation: InterpretationService;
+  validation: ValidationService;
+  generation: GenerationService;
+  exports: ExportService;
+}
+
+export interface CreateServerServicesOptions {
+  adapter?: PersistenceAdapter;
+  solverPort?: SolverPort;
+  validatorPort?: ValidatorPort;
+  aiInterpreter?: AiInterpreterPort;
+}
+
+export function createServerServices(
+  options: CreateServerServicesOptions = {}
+): ServerServicesContainer {
+  const envSummary = getSafeEnvSummary(getServerEnv());
+  const adapter = options.adapter ?? getDefaultPersistenceAdapter();
+  const repository = createWorkspaceRepository(adapter);
+
+  return {
+    envSummary,
+    repository,
+    workspaces: new WorkspaceService(repository),
+    imports: new ImportService(repository),
+    interpretation: new InterpretationService(repository, options.aiInterpreter),
+    validation: new ValidationService(repository, options.validatorPort),
+    generation: new GenerationService(repository, options.solverPort),
+    exports: new ExportService(repository),
+  };
+}
