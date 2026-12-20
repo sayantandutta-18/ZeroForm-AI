@@ -1,6 +1,7 @@
 /**
- * External provider & persistence adapter boundary (CP-07 / CP-24).
- * Isolates local/Supabase persistence (CP-24) and Gemini AI providers (CP-44).
+ * External provider & persistence adapter boundary (CP-07 / CP-24 / CP-27).
+ * Isolates local/Supabase persistence (CP-24), RLS/access guards (CP-27),
+ * and Gemini AI providers (CP-44).
  */
 
 export const SERVER_ADAPTERS_LAYER = "server-adapters" as const;
@@ -27,3 +28,10 @@ export {
   getDefaultPersistenceAdapter,
   type PersistenceFactoryOptions,
 } from "./persistence.factory.ts";
+
+export {
+  AccessControlError,
+  assertWorkspaceAccess,
+  type AccessPrincipal,
+  type WorkspaceAccessAction,
+} from "./persistence.access.ts";
