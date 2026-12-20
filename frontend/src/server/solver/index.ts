@@ -215,3 +215,20 @@ export {
   type SafeRegenerateOptions,
   type SafeRegenerateResult,
 } from "./manual-edits.ts";
+
+export {
+  buildGenerationTelemetry,
+  buildValidationTelemetry,
+  createSafeAuditEvent,
+  createSafeErrorLog,
+  createStructuredLogEntry,
+  redactMetadata,
+  redactSensitiveText,
+  redactSensitiveValue,
+  type CreateSafeAuditEventInput,
+  type CreateStructuredLogInput,
+  type GenerationTelemetry,
+  type LogLevel,
+  type StructuredLogEntry,
+  type ValidationTelemetry,
+} from "./observability.ts";
