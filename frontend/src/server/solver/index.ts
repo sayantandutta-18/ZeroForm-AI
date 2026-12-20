@@ -193,3 +193,12 @@ export {
   type SolveWorkflowResult,
   type SolverBenchmarkMetrics,
 } from "./shared-solver.ts";
+
+export {
+  createDeterministicValidatorPort,
+  formatUnifiedValidationReport,
+  validateWorkflowSchedule,
+  type CrossWorkflowValidationView,
+  type UnifiedValidationItem,
+  type ValidateWorkflowInput,
+} from "./validation-report.ts";
