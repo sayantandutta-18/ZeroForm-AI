@@ -35,6 +35,7 @@ import type {
   SolverPort,
   ValidatorPort,
 } from "./service.types.ts";
+import { StructuredAiDocumentExtractor } from "./structured-extraction.ts";
 import { ValidationService } from "./validation.service.ts";
 import { WorkspaceService } from "./workspace.service.ts";
 
@@ -62,6 +63,12 @@ export {
   type ImportRowError,
   type RawCsvUploadInput,
 } from "./import.service.ts";
+export {
+  EXTRACTION_PAYLOAD_SCHEMAS,
+  StructuredAiDocumentExtractor,
+  buildStructuredExtractionPrompt,
+  parseAndValidateAiExtractionOutput,
+} from "./structured-extraction.ts";
 export {
   DocumentExtractionService,
   LOW_CONFIDENCE_THRESHOLD,
@@ -115,6 +122,9 @@ export function createServerServices(
   const repository = createWorkspaceRepository(adapter);
   const aiAdapter = options.aiAdapter ?? createAiProviderAdapter();
   const aiStatus = getSafeAiProviderStatus(aiAdapter);
+  const resolvedExtractor =
+    options.documentExtractor ??
+    (aiStatus.enabled ? new StructuredAiDocumentExtractor(aiAdapter) : undefined);
 
   return {
     envSummary,
@@ -123,11 +133,7 @@ export function createServerServices(
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
-    extractions: new DocumentExtractionService(
-      repository,
-      options.documentExtractor,
-      options.aiTimeoutMs
-    ),
+    extractions: new DocumentExtractionService(repository, resolvedExtractor, options.aiTimeoutMs),
     interpretation: new InterpretationService(
       repository,
       options.aiInterpreter,
