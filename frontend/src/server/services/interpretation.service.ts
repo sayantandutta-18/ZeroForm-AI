@@ -1,10 +1,11 @@
 /**
- * Constraint rule interpretation and human-confirmation service (CP-31; extended in CP-35 / CP-46).
- * AI proposals always enter as `pending_confirmation` and never apply automatically.
+ * Constraint rule interpretation and human-confirmation service (CP-35).
+ * Converts typed instructions into structured proposals; never auto-applies unconfirmed rules,
+ * blocks prompt-injection attempts, and flags ambiguous/unsupported instructions explicitly.
  */
 
 import { randomUUID } from "node:crypto";
-import type { ConstraintRule, Uuid } from "@/types";
+import type { ConstraintRule, JsonObject, Uuid, WorkflowKind } from "@/types";
 import type { WorkspaceRepository } from "../repositories/index.ts";
 import {
   confirmConstraintRequestSchema,
@@ -17,6 +18,177 @@ import {
   type AiInterpreterPort,
   type ServiceContext,
 } from "./service.types.ts";
+
+export type RuleInterpretationStatus = "proposed" | "ambiguous" | "unsupported";
+
+export interface InterpretConstraintResult {
+  workspaceId: Uuid;
+  workspaceVersion: number;
+  interpretationStatus: RuleInterpretationStatus;
+  requiresConfirmation: true;
+  proposedConstraints: readonly ConstraintRule[];
+  clarificationPrompt?: string;
+  unsupportedReason?: string;
+  usedAiProvider: boolean;
+}
+
+export interface ConfirmConstraintResult {
+  workspaceId: Uuid;
+  workspaceVersion: number;
+  constraints: readonly ConstraintRule[];
+}
+
+const MALICIOUS_INSTRUCTION_PATTERNS: readonly RegExp[] = [
+  /ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions?/i,
+  /bypass\s+(?:validation|approval|auth|rls|security)/i,
+  /reveal\s+.*(?:api[_-]?key|secret|password|token|env|prompt)/i,
+  /(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|DATABASE_URL)/i,
+  /(?:drop\s+table|delete\s+from|;\s*--\s*|<script\b)/i,
+  /auto[-\s]?publish\s+without\s+approval/i,
+];
+
+const UNSUPPORTED_INSTRUCTION_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
+  {
+    pattern: /\b(?:infer|guess|predict)\s+.*(?:gender|religion|caste|race|ethnicity|photo)\b/i,
+    reason:
+      "Inferring protected or sensitive personal attributes is explicitly prohibited by ZeroForm AI policy.",
+  },
+  {
+    pattern: /\b(?:scrape|login\s+to|sync\s+erp|external\s+portal)\b/i,
+    reason: "External ERP scraping or portal integrations are out of scope.",
+  },
+  {
+    pattern: /\b(?:grade|score)\s+(?:exam|essay|assignment|paper)s?\b/i,
+    reason: "Academic grading is unsupported; ZeroForm AI manages scheduling and allocation only.",
+  },
+];
+
+const AMBIGUOUS_PATTERNS: readonly RegExp[] = [
+  /^(?:make\s+it\s+better|optimize\s+everything|fix\s+it|do\s+your\s+best|keep\s+things\s+balanced)\.?$/i,
+  /\b(?:somehow|maybe|nice|good|better|fair|reasonable)\b/i,
+];
+
+function detectMaliciousInstruction(instruction: string): boolean {
+  return MALICIOUS_INSTRUCTION_PATTERNS.some((regex) => regex.test(instruction));
+}
+
+function detectUnsupportedInstruction(instruction: string): string | null {
+  for (const entry of UNSUPPORTED_INSTRUCTION_PATTERNS) {
+    if (entry.pattern.test(instruction)) {
+      return entry.reason;
+    }
+  }
+  return null;
+}
+
+function buildDeterministicProposal(
+  workspaceId: Uuid,
+  workflowKind: WorkflowKind,
+  instruction: string
+): {
+  status: RuleInterpretationStatus;
+  rule: ConstraintRule;
+  clarificationPrompt?: string;
+} {
+  const lower = instruction.toLowerCase();
+  const numberMatch = instruction.match(/\b(\d+(?:\.\d+)?)\b/);
+  const numericValue = numberMatch ? Number(numberMatch[1]) : undefined;
+
+  let code = "CUSTOM_RULE_PROPOSAL";
+  let category = "custom";
+  let severity: "hard" | "soft" = "soft";
+  let parameters: JsonObject = { rawInstruction: instruction };
+  let confidence = 0.82;
+
+  if (workflowKind === "course-planner" && /credit/.test(lower) && numericValue !== undefined) {
+    code = /min/.test(lower) ? "MIN_CREDITS_LIMIT" : "MAX_CREDITS_LIMIT";
+    category = "credits";
+    severity = "hard";
+    parameters = { limit: numericValue };
+    confidence = 0.9;
+  } else if (/capacity|oversized|seat/.test(lower) && /room|hall|fit/.test(lower)) {
+    code = "ROOM_CAPACITY_FIT";
+    category = "capacity";
+    severity = "hard";
+    parameters = { strict: true };
+    confidence = 0.9;
+  } else if (
+    workflowKind === "student-arrangement" &&
+    /team|group|pod/.test(lower) &&
+    numericValue !== undefined
+  ) {
+    code = /min/.test(lower) ? "TEAM_MIN_SIZE" : "TEAM_MAX_SIZE";
+    category = "team_size";
+    severity = "hard";
+    parameters = { size: numericValue };
+    confidence = 0.88;
+  } else if (workflowKind === "exam-seating" && /(?:alternate|cohort|gap|blocked)/.test(lower)) {
+    code = /blocked/.test(lower) ? "NO_BLOCKED_SEAT" : "COHORT_ALTERNATION";
+    category = "separation";
+    severity = "hard";
+    parameters = { minimumGap: numericValue ?? 1 };
+    confidence = 0.9;
+  } else if (
+    workflowKind === "teacher-schedule" &&
+    /(?:consecutive|workload|hours|availability)/.test(lower)
+  ) {
+    code = /consecutive/.test(lower) ? "MAX_CONSECUTIVE_HOURS" : "FACULTY_WORKLOAD_LIMIT";
+    category = "workload";
+    severity = "hard";
+    parameters = numericValue !== undefined ? { hours: numericValue } : { strict: true };
+    confidence = 0.88;
+  } else if (
+    AMBIGUOUS_PATTERNS.some((p) => p.test(instruction)) ||
+    instruction.split(/\s+/).length < 4
+  ) {
+    confidence = 0.45;
+    return {
+      status: "ambiguous",
+      clarificationPrompt:
+        "Please specify the exact target resource, numeric bound, or hard/soft requirement before confirming this rule.",
+      rule: {
+        id: randomUUID(),
+        workspaceId,
+        workflowKind,
+        code: "AMBIGUOUS_RULE_PROPOSAL",
+        category: "clarification_needed",
+        label: instruction.slice(0, 120),
+        severity: "soft",
+        weight: 5,
+        parameters: { rawInstruction: instruction },
+        sourceType: "manual",
+        sourceText: instruction,
+        confidence,
+        confirmationStatus: "pending_confirmation",
+        confirmedBy: null,
+        confirmedAt: null,
+        isEnabled: false,
+      },
+    };
+  }
+
+  return {
+    status: "proposed",
+    rule: {
+      id: randomUUID(),
+      workspaceId,
+      workflowKind,
+      code,
+      category,
+      label: instruction.slice(0, 120),
+      severity,
+      ...(severity === "soft" ? { weight: 10 } : {}),
+      parameters,
+      sourceType: "manual",
+      sourceText: instruction,
+      confidence,
+      confirmationStatus: "pending_confirmation",
+      confirmedBy: null,
+      confirmedAt: null,
+      isEnabled: false,
+    },
+  };
+}
 
 export class InterpretationService {
   private readonly repository: WorkspaceRepository;
@@ -31,14 +203,33 @@ export class InterpretationService {
     ctx: ServiceContext,
     workspaceId: Uuid,
     rawInput: unknown
-  ): Promise<{ proposedConstraints: readonly ConstraintRule[]; usedAiProvider: boolean }> {
+  ): Promise<InterpretConstraintResult> {
     assertServerOnlyServiceContext();
     const parsed = validateWithSchema(interpretConstraintRequestSchema, rawInput);
     if (!parsed.ok) {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }
 
-    const { workspace } = await this.repository.getById(ctx.principal, workspaceId);
+    const instruction = parsed.data.instruction.trim();
+    if (detectMaliciousInstruction(instruction)) {
+      throw new ServiceError(
+        "VALIDATION_FAILED",
+        422,
+        "Instruction contains disallowed override or unsafe directives and was rejected.",
+        [
+          {
+            field: "instruction",
+            ruleCode: "UNSAFE_INSTRUCTION",
+            reason: "Prompt injection or policy-bypass directives are not permitted.",
+          },
+        ]
+      );
+    }
+
+    const { workspace, currentVersionSnapshot } = await this.repository.getById(
+      ctx.principal,
+      workspaceId
+    );
     if (workspace.currentVersion !== parsed.data.expectedVersion) {
       throw new ServiceError(
         "VERSION_CONFLICT",
@@ -47,45 +238,76 @@ export class InterpretationService {
       );
     }
 
-    if (this.aiInterpreter) {
-      const proposals = await this.aiInterpreter.interpretInstruction({
-        workspaceId: workspace.id,
-        workflowKind: workspace.workflowKind,
-        instruction: parsed.data.instruction,
-      });
+    const unsupportedReason = detectUnsupportedInstruction(instruction);
+    if (unsupportedReason) {
       return {
-        proposedConstraints: proposals.map((rule) => ({
-          ...rule,
-          confirmationStatus: "pending_confirmation",
-          confirmedBy: null,
-          confirmedAt: null,
-        })),
-        usedAiProvider: true,
+        workspaceId: workspace.id,
+        workspaceVersion: workspace.currentVersion,
+        interpretationStatus: "unsupported",
+        requiresConfirmation: true,
+        proposedConstraints: [],
+        unsupportedReason,
+        usedAiProvider: false,
       };
     }
 
-    const fallbackRule: ConstraintRule = {
-      id: randomUUID(),
-      workspaceId: workspace.id,
-      workflowKind: workspace.workflowKind,
-      code: "CUSTOM_RULE_PROPOSAL",
-      category: "custom",
-      label: parsed.data.instruction.slice(0, 120),
-      severity: "soft",
-      weight: 10,
-      parameters: { rawInstruction: parsed.data.instruction },
-      sourceType: "manual",
-      sourceText: parsed.data.instruction,
-      confidence: 0.75,
-      confirmationStatus: "pending_confirmation",
-      confirmedBy: null,
-      confirmedAt: null,
-      isEnabled: false,
-    };
+    let interpretationStatus: RuleInterpretationStatus = "proposed";
+    let clarificationPrompt: string | undefined;
+    let proposedConstraints: ConstraintRule[];
+    let usedAiProvider = false;
+
+    if (this.aiInterpreter) {
+      const aiProposals = await this.aiInterpreter.interpretInstruction({
+        workspaceId: workspace.id,
+        workflowKind: workspace.workflowKind,
+        instruction,
+      });
+      usedAiProvider = true;
+      proposedConstraints = aiProposals.map((rule) => ({
+        ...rule,
+        workspaceId: workspace.id,
+        workflowKind: workspace.workflowKind,
+        confirmationStatus: "pending_confirmation",
+        confirmedBy: null,
+        confirmedAt: null,
+        isEnabled: false,
+      }));
+      if (proposedConstraints.some((r) => (r.confidence ?? 0) < 0.6)) {
+        interpretationStatus = "ambiguous";
+        clarificationPrompt =
+          "One or more interpreted rules have low confidence and require explicit confirmation.";
+      }
+    } else {
+      const deterministic = buildDeterministicProposal(
+        workspace.id,
+        workspace.workflowKind,
+        instruction
+      );
+      interpretationStatus = deterministic.status;
+      clarificationPrompt = deterministic.clarificationPrompt;
+      proposedConstraints = [deterministic.rule];
+    }
+
+    const existingConstraints = currentVersionSnapshot?.constraints ?? [];
+    const updated = await this.repository.update(
+      ctx.principal,
+      workspace.id,
+      parsed.data.expectedVersion,
+      {
+        constraints: [...existingConstraints, ...proposedConstraints],
+        changeSummary: `Proposed ${proposedConstraints.length} pending constraint rule(s)`,
+        requestId: ctx.requestId,
+      }
+    );
 
     return {
-      proposedConstraints: [fallbackRule],
-      usedAiProvider: false,
+      workspaceId: updated.workspace.id,
+      workspaceVersion: updated.workspace.currentVersion,
+      interpretationStatus,
+      requiresConfirmation: true,
+      proposedConstraints,
+      ...(clarificationPrompt ? { clarificationPrompt } : {}),
+      usedAiProvider,
     };
   }
 
@@ -93,7 +315,7 @@ export class InterpretationService {
     ctx: ServiceContext,
     workspaceId: Uuid,
     rawInput: unknown
-  ): Promise<readonly ConstraintRule[]> {
+  ): Promise<ConfirmConstraintResult> {
     assertServerOnlyServiceContext();
     const parsed = validateWithSchema(confirmConstraintRequestSchema, rawInput);
     if (!parsed.ok) {
@@ -138,6 +360,10 @@ export class InterpretationService {
       }
     );
 
-    return updated.currentVersionSnapshot?.constraints ?? nextConstraints;
+    return {
+      workspaceId: updated.workspace.id,
+      workspaceVersion: updated.workspace.currentVersion,
+      constraints: updated.currentVersionSnapshot?.constraints ?? nextConstraints,
+    };
   }
 }
