@@ -1,0 +1,51 @@
+# ZeroForm AI
+
+Multimodal Academic & Campus Operations Workspace (`CBCS Course Planner`, `Student Arrangement`, `Exam Seating Arrangement`, and `Teacher Class Schedule`).
+
+## Repository Structure
+
+- `frontend/` — Next.js App Router, React, TypeScript, and Tailwind CSS application
+- `backend/` — Reserved for backend service/module files
+- `docs/` — Product, architecture, security, and 91-checkpoint execution roadmap
+
+## Required Runtime & Package Manager
+
+- **Node.js:** `24.13.0` LTS (minimum `>=24.0.0`; see [`.nvmrc`](.nvmrc), [`frontend/.nvmrc`](frontend/.nvmrc), and [`frontend/package.json`](frontend/package.json))
+- **Package Manager:** `npm@11.6.2` (`>=11.0.0`, pinned via `packageManager` and [`frontend/package-lock.json`](frontend/package-lock.json))
+
+## Local Setup & Clean Install (`frontend/`)
+
+1. **Ensure the pinned Node.js LTS runtime is active:**
+   ```bash
+   nvm use
+   node -v   # v24.13.0
+   npm -v    # 11.6.2
+   ```
+2. **Enter `frontend/` and run a clean install from the lockfile only:**
+   ```bash
+   cd frontend
+   npm ci
+   ```
+3. **Environment variables:**
+   - Currently, the CP-04 runtime baseline requires no environment variables to run locally.
+   - When environment variables are introduced in **CP-05 (Environment variable contract)**, copy the template before starting the app:
+     ```bash
+     cp .env.example .env.local
+     ```
+   - Never commit `.env` or `.env*.local` files (ignored via [`.gitignore`](.gitignore)).
+4. **Run the development server:**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
+
+## Verification Scripts (run inside `frontend/`)
+
+- `npm run lint` — Run ESLint across `frontend/`
+- `npm run typecheck` — Run TypeScript strict type-checking (`tsc --noEmit`)
+- `npm run build` — Build the Next.js production bundle
+- `npm run start` — Serve the built production bundle locally
+
+## Documentation & Checkpoint Plan
+
+See [`docs/README.md`](docs/README.md) for the full 91-checkpoint execution roadmap (`CP-00` through `CP-90`) and [`docs/03-architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/03-architecture/ARCHITECTURE_DECISION_RECORD.md) for Phase 00 architecture decisions.
