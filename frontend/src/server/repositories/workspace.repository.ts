@@ -22,12 +22,14 @@ import {
   EntityNotFoundError,
   PublishedImmutableError,
   VersionConflictError,
+  assertCanCreateWorkspace,
   assertWorkspaceAccess,
   getDefaultPersistenceAdapter,
   type AccessPrincipal,
   type PersistenceAdapter,
   type RepositoryContext,
   type TrackedExtractionRecord,
+  type WorkspaceAccessAction,
   type WorkspaceImportProvenance,
 } from "../adapters/index.ts";
 import {
@@ -145,8 +147,12 @@ export class PersistenceWorkspaceRepository implements WorkspaceRepository {
       .map(toSummary);
   }
 
-  async getById(principal: AccessPrincipal, workspaceId: Uuid): Promise<WorkspaceWithVersion> {
-    const { ctx, workspace } = await this.getAuthorizedWorkspace(principal, workspaceId, "read");
+  async getById(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    action: WorkspaceAccessAction = "read"
+  ): Promise<WorkspaceWithVersion> {
+    const { ctx, workspace } = await this.getAuthorizedWorkspace(principal, workspaceId, action);
     const currentVersionSnapshot = await this.adapter.getVersion(
       ctx,
       workspace.id,
@@ -160,12 +166,7 @@ export class PersistenceWorkspaceRepository implements WorkspaceRepository {
     input: CreateWorkspaceRecordInput
   ): Promise<WorkspaceWithVersion> {
     const ctx = resolveContext(principal);
-    if (
-      principal.isAuthenticated &&
-      (principal.role === "viewer" || principal.role === "auditor")
-    ) {
-      throw new AccessControlError("FORBIDDEN", 403, "Read-only roles cannot create workspaces.");
-    }
+    assertCanCreateWorkspace(principal, input.isDemo);
 
     const now = new Date().toISOString();
     const isDemo =
@@ -381,7 +382,13 @@ export class PersistenceWorkspaceRepository implements WorkspaceRepository {
     const ctx = resolveContext(principal);
     const events = await this.adapter.listAuditEvents(ctx);
     if (principal.isDemoMode && !principal.isAuthenticated) {
-      return events;
+      const demoWorkspaces = await this.adapter.listWorkspaces(ctx);
+      const demoWorkspaceIds = new Set(demoWorkspaces.filter((w) => w.isDemo).map((w) => w.id));
+      return events.filter(
+        (event) =>
+          (event.workspaceId !== null && demoWorkspaceIds.has(event.workspaceId)) ||
+          (event.workspaceId === null && event.actorId === DEMO_ACTOR_ID)
+      );
     }
     if (principal.role === "owner" || principal.role === "admin" || principal.role === "auditor") {
       return events;

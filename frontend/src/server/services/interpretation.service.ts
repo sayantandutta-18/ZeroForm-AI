@@ -232,7 +232,8 @@ export class InterpretationService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     if (workspace.currentVersion !== parsed.data.expectedVersion) {
       throw new ServiceError(
@@ -381,7 +382,8 @@ export class InterpretationService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     const existing = currentVersionSnapshot?.constraints ?? [];
     const found = existing.find((item) => item.id === parsed.data.constraintId);
