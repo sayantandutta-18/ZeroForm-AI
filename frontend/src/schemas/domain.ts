@@ -294,6 +294,12 @@ export const workspaceIdParamSchema = z.strictObject({
   workspaceId: uuidSchema,
 });
 
+export const listWorkspacesQuerySchema = z.strictObject({
+  workflowKind: workflowKindSchema.optional(),
+  status: planLifecycleStateSchema.optional(),
+  includeArchived: z.enum(["true", "false"]).optional(),
+});
+
 export const createWorkspaceRequestSchema = z.strictObject({
   workflowKind: workflowKindSchema,
   title: boundedString(SCHEMA_LIMITS.titleMin, SCHEMA_LIMITS.titleMax),

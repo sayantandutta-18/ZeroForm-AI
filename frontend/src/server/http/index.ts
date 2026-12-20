@@ -1,5 +1,5 @@
 /**
- * HTTP API response, request parsing, and error boundary helpers (CP-32).
+ * HTTP API response, request parsing, and workspace Route Handler factories (CP-32 / CP-33).
  */
 
 export {
@@ -11,3 +11,10 @@ export {
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+
+export {
+  createWorkspaceItemHandlers,
+  createWorkspacesCollectionHandlers,
+  type WorkspaceIdRouteContext,
+  type WorkspaceRouteDependencies,
+} from "./workspace-handlers.ts";
