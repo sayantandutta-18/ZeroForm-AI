@@ -28,7 +28,12 @@ export {
 } from "./service.types.ts";
 
 export { WorkspaceService } from "./workspace.service.ts";
-export { ImportService, type CsvImportPreviewResult } from "./import.service.ts";
+export {
+  ImportService,
+  type CsvImportPreviewResult,
+  type ImportRowError,
+  type RawCsvUploadInput,
+} from "./import.service.ts";
 export { InterpretationService } from "./interpretation.service.ts";
 export { ValidationService } from "./validation.service.ts";
 export { GenerationService } from "./generation.service.ts";

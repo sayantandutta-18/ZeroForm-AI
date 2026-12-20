@@ -54,37 +54,38 @@ test("CP-31 createServerServices wires all 6 server services cleanly", async () 
   });
   assert.equal(imported.batch.status, "needs_review");
   assert.equal(imported.records.length, 1);
+  assert.equal(imported.workspaceVersion, 3);
 
   // Interpret rule -> stays pending_confirmation until confirmed
   const interpreted = await services.interpretation.interpretInstruction(
     CTX,
     created.workspace.id,
     {
-      expectedVersion: 2,
+      expectedVersion: imported.workspaceVersion,
       instruction: "Avoid scheduling core labs after 16:00.",
     }
   );
   assert.equal(interpreted.proposedConstraints[0]?.confirmationStatus, "pending_confirmation");
 
-  // Generate schedule (creates pre-generation snapshot v2 -> v3 -> v4)
+  // Generate schedule (creates pre-generation snapshot v3 -> v4 -> v5)
   const generated = await services.generation.generateSchedule(CTX, created.workspace.id, {
-    expectedVersion: 2,
+    expectedVersion: imported.workspaceVersion,
   });
   assert.equal(generated.workspace.status, "GENERATED");
-  assert.equal(generated.workspace.currentVersion, 4);
+  assert.equal(generated.workspace.currentVersion, 5);
 
-  // Validate workspace (v4 -> v5)
+  // Validate workspace (v5 -> v6)
   const report = await services.validation.validateWorkspace(CTX, created.workspace.id, {
-    expectedVersion: 4,
+    expectedVersion: 5,
   });
   assert.equal(report.isValid, true);
 
-  // Export CSV (at v5)
+  // Export CSV (at v6)
   const exported = await services.exports.exportWorkspace(CTX, created.workspace.id, {
-    expectedVersion: 5,
+    expectedVersion: 6,
     format: "csv",
   });
-  assert.equal(exported.fileName, "course-planner-v5.csv");
+  assert.equal(exported.fileName, "course-planner-v6.csv");
   assert.equal(exported.mimeType.includes("text/csv"), true);
 });
 

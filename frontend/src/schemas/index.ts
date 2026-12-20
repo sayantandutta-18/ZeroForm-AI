@@ -95,6 +95,7 @@ export {
   importSourceKindSchema,
   inputDatasetSchema,
   interpretConstraintRequestSchema,
+  listWorkspacesQuerySchema,
   moveAssignmentRequestSchema,
   normalizationWarningSchema,
   restoreWorkspaceVersionRequestSchema,

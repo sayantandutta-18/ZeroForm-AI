@@ -186,11 +186,29 @@ export function resolveRequestPrincipal(_request: Request): AccessPrincipal {
 
 export function withApiRoute(
   handler: (context: { request: Request; requestId: string }) => Promise<Response>
-): (request: Request) => Promise<Response> {
-  return async (request: Request): Promise<Response> => {
+): (request: Request) => Promise<Response>;
+export function withApiRoute<TContext>(
+  handler: (context: {
+    request: Request;
+    requestId: string;
+    routeContext: TContext;
+  }) => Promise<Response>
+): (request: Request, routeContext: TContext) => Promise<Response>;
+export function withApiRoute<TContext = undefined>(
+  handler: (context: {
+    request: Request;
+    requestId: string;
+    routeContext: TContext;
+  }) => Promise<Response>
+): (request: Request, routeContext?: TContext) => Promise<Response> {
+  return async (request: Request, routeContext?: TContext): Promise<Response> => {
     const requestId = resolveRequestId(request);
     try {
-      const response = await handler({ request, requestId });
+      const response = await handler({
+        request,
+        requestId,
+        routeContext: routeContext as TContext,
+      });
       if (!response.headers.has("x-request-id")) {
         response.headers.set("x-request-id", requestId);
       }
