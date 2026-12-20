@@ -19,8 +19,9 @@ import {
   type AiInterpreterPort,
   type ServiceContext,
 } from "./service.types.ts";
+import { detectRuleContradictions } from "./structured-interpretation.ts";
 
-export type RuleInterpretationStatus = "proposed" | "ambiguous" | "unsupported";
+export type RuleInterpretationStatus = "proposed" | "ambiguous" | "contradictory" | "unsupported";
 
 export interface InterpretConstraintResult {
   workspaceId: Uuid;
@@ -30,6 +31,8 @@ export interface InterpretConstraintResult {
   proposedConstraints: readonly ConstraintRule[];
   clarificationPrompt?: string;
   unsupportedReason?: string;
+  contradictionReason?: string;
+  conflictingConstraintIds?: readonly Uuid[];
   usedAiProvider: boolean;
 }
 
@@ -59,7 +62,7 @@ const UNSUPPORTED_INSTRUCTION_PATTERNS: readonly { pattern: RegExp; reason: stri
     reason: "External ERP scraping or portal integrations are out of scope.",
   },
   {
-    pattern: /\b(?:grade|score)\s+(?:exam|essay|assignment|paper)s?\b/i,
+    pattern: /\b(?:grade|score)\s+(?:[a-z]+\s+){0,2}(?:exam|essay|assignment|paper)s?\b/i,
     reason: "Academic grading is unsupported; ZeroForm AI manages scheduling and allocation only.",
   },
 ];
@@ -302,6 +305,27 @@ export class InterpretationService {
     }
 
     const existingConstraints = currentVersionSnapshot?.constraints ?? [];
+    const contradiction = detectRuleContradictions({
+      instruction,
+      proposedRules: proposedConstraints,
+      existingConstraints,
+    });
+    if (contradiction.isContradictory) {
+      return {
+        workspaceId: workspace.id,
+        workspaceVersion: workspace.currentVersion,
+        interpretationStatus: "contradictory",
+        requiresConfirmation: true,
+        proposedConstraints: [],
+        contradictionReason: contradiction.reason,
+        conflictingConstraintIds: contradiction.conflictingConstraintIds,
+        clarificationPrompt:
+          contradiction.reason ??
+          "Resolve the contradiction with existing rules or specify non-conflicting bounds.",
+        usedAiProvider,
+      };
+    }
+
     const updated = await this.repository.update(
       ctx.principal,
       workspace.id,
