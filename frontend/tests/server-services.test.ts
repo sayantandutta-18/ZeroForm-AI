@@ -74,11 +74,15 @@ test("CP-31 createServerServices wires all 6 server services cleanly", async () 
   assert.equal(generated.workspace.status, "GENERATED");
   assert.equal(generated.workspace.currentVersion, 6);
 
-  // Validate workspace (v6 -> v7)
+  // Validate workspace (v6 -> v7): stub solver (pre-CP-38) emits 0 credits so CBCS_CREDIT_MIN triggers
   const report = await services.validation.validateWorkspace(CTX, created.workspace.id, {
     expectedVersion: 6,
   });
-  assert.equal(report.isValid, true);
+  assert.equal(report.isValid, false);
+  assert.equal(
+    report.findings.some((finding) => finding.ruleCode === "CBCS_CREDIT_MIN"),
+    true
+  );
 
   // Export CSV (at v7)
   const exported = await services.exports.exportWorkspace(CTX, created.workspace.id, {
