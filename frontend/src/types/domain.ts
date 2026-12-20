@@ -275,3 +275,28 @@ export interface AuditEvent {
   requestId: string;
   createdAt: IsoTimestamp;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Autosave & Version Recovery Policy (CP-30)                                 */
+/* -------------------------------------------------------------------------- */
+
+export type AutosaveStatus = "idle" | "dirty" | "saving" | "saved" | "conflict" | "error";
+
+export type SaveReason = "autosave" | "manual_save" | "pre_generation" | "major_edit" | "restore";
+
+export interface WorkspaceSavePolicy {
+  debounceMs: number;
+  maxPendingMs: number;
+  snapshotBeforeGeneration: boolean;
+  snapshotBeforeMajorEdit: boolean;
+}
+
+export interface WorkspacePersistenceMetadata {
+  workspaceId: Uuid;
+  lastSavedVersion: number;
+  lastConfirmedVersion: number;
+  lastSavedAt: IsoTimestamp;
+  autosaveStatus: AutosaveStatus;
+  hasUnsavedChanges: boolean;
+  conflictVersion?: number;
+}
