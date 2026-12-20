@@ -275,7 +275,7 @@ export class ImportService {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }
 
-    const { workspace } = await this.repository.getById(ctx.principal, workspaceId);
+    const { workspace } = await this.repository.getById(ctx.principal, workspaceId, "write");
     if (workspace.currentVersion !== parsed.data.expectedVersion) {
       throw new ServiceError(
         "VERSION_CONFLICT",

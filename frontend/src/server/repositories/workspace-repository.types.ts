@@ -24,6 +24,7 @@ import type {
 import type {
   AccessPrincipal,
   TrackedExtractionRecord,
+  WorkspaceAccessAction,
   WorkspaceImportProvenance,
 } from "../adapters/index.ts";
 
@@ -67,7 +68,11 @@ export interface WorkspaceWithVersion {
 
 export interface WorkspaceRepository {
   list(principal: AccessPrincipal, filter?: WorkspaceListFilter): Promise<WorkspaceSummary[]>;
-  getById(principal: AccessPrincipal, workspaceId: Uuid): Promise<WorkspaceWithVersion>;
+  getById(
+    principal: AccessPrincipal,
+    workspaceId: Uuid,
+    action?: WorkspaceAccessAction
+  ): Promise<WorkspaceWithVersion>;
   create(
     principal: AccessPrincipal,
     input: CreateWorkspaceRecordInput

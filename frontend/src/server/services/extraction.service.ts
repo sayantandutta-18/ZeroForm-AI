@@ -160,7 +160,7 @@ export class DocumentExtractionService {
       );
     }
 
-    const { workspace } = await this.repository.getById(ctx.principal, workspaceId);
+    const { workspace } = await this.repository.getById(ctx.principal, workspaceId, "write");
     if (workspace.currentVersion !== input.expectedVersion) {
       throw new ServiceError(
         "VERSION_CONFLICT",

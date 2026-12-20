@@ -408,7 +408,8 @@ export class ImportProvenanceService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     const provenance = this.repository.getImportProvenance
       ? await this.repository.getImportProvenance(ctx.principal, workspaceId)
