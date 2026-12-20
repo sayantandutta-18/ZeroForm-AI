@@ -14,7 +14,12 @@ import type {
   WorkflowKind,
   Workspace,
 } from "@/types";
-import { AccessControlError, PersistenceError, type AccessPrincipal } from "../adapters/index.ts";
+import {
+  AccessControlError,
+  AiProviderError,
+  PersistenceError,
+  type AccessPrincipal,
+} from "../adapters/index.ts";
 
 export interface ServiceContext {
   principal: AccessPrincipal;
@@ -59,6 +64,17 @@ export function mapDomainErrorToServiceError(error: unknown): ServiceError {
   }
   if (error instanceof AccessControlError) {
     return new ServiceError(error.code, error.statusCode, error.message);
+  }
+  if (error instanceof AiProviderError) {
+    const code: ApiErrorCode =
+      error.code === "AI_RATE_LIMITED"
+        ? "RATE_LIMITED"
+        : error.code === "AI_DISABLED" ||
+            error.code === "AI_NOT_CONFIGURED" ||
+            error.code === "AI_TIMEOUT"
+          ? "SERVICE_UNAVAILABLE"
+          : "AI_PROVIDER_ERROR";
+    return new ServiceError(code, error.statusCode, error.message);
   }
   if (error instanceof PersistenceError) {
     const code: ApiErrorCode =

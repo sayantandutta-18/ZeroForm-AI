@@ -46,3 +46,5 @@ export { createWorkspaceValidationHandlers } from "./validation-handlers.ts";
 export { createWorkspaceGenerationHandlers } from "./generation-handlers.ts";
 
 export { createWorkspaceExportHandlers } from "./export-handlers.ts";
+
+export { createHealthHandlers } from "./health-handlers.ts";
