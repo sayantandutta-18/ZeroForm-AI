@@ -1,3 +1,5 @@
+import { Skeleton, SkeletonText } from "@/components/ui/Skeleton";
+
 export function ShellLoadingState({
   label = "Loading ZeroForm AI workspace...",
 }: {
@@ -19,13 +21,13 @@ export function ShellLoadingState({
       </div>
 
       <div className="space-y-3" aria-hidden="true">
-        <div className="h-5 w-48 rounded-md bg-surface-muted" />
-        <div className="h-4 w-full max-w-xl rounded-md bg-surface-muted" />
+        <Skeleton className="h-5 w-48" />
+        <SkeletonText lines={2} />
         <div className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="h-20 rounded-lg bg-surface-muted" />
-          <div className="h-20 rounded-lg bg-surface-muted" />
-          <div className="h-20 rounded-lg bg-surface-muted" />
-          <div className="h-20 rounded-lg bg-surface-muted" />
+          <Skeleton className="h-20 rounded-lg" />
+          <Skeleton className="h-20 rounded-lg" />
+          <Skeleton className="h-20 rounded-lg" />
+          <Skeleton className="h-20 rounded-lg" />
         </div>
       </div>
     </div>
