@@ -1,0 +1,132 @@
+/**
+ * Thin Route Handler factories for `/api/v1/workspaces` CRUD endpoints (CP-33).
+ * Delegates all business rules and ownership checks to `WorkspaceService`.
+ */
+
+import type { AccessPrincipal, PersistenceAdapter } from "../adapters/index.ts";
+import {
+  autosaveWorkspaceRequestSchema,
+  createWorkspaceRequestSchema,
+  listWorkspacesQuerySchema,
+  validateWithSchema,
+  workspaceIdParamSchema,
+} from "../schemas.ts";
+import {
+  ServiceError,
+  createServerServices,
+  type ServerServicesContainer,
+  type ServiceContext,
+} from "../services/index.ts";
+import {
+  apiSuccess,
+  parseJsonBody,
+  resolveRequestPrincipal,
+  withApiRoute,
+} from "./api-response.ts";
+
+export interface WorkspaceRouteDependencies {
+  getServices?: () => ServerServicesContainer;
+  resolvePrincipal?: (request: Request) => AccessPrincipal;
+  adapter?: PersistenceAdapter;
+}
+
+export interface WorkspaceIdRouteContext {
+  params: Promise<{ workspaceId: string }>;
+}
+
+function resolveHandlerDeps(deps: WorkspaceRouteDependencies) {
+  const getServices =
+    deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
+  const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  return { getServices, resolvePrincipal };
+}
+
+function buildServiceContext(
+  request: Request,
+  requestId: string,
+  resolvePrincipal: (request: Request) => AccessPrincipal
+): ServiceContext {
+  return {
+    principal: resolvePrincipal(request),
+    requestId,
+  };
+}
+
+export function createWorkspacesCollectionHandlers(deps: WorkspaceRouteDependencies = {}) {
+  const { getServices, resolvePrincipal } = resolveHandlerDeps(deps);
+
+  const GET = withApiRoute(async ({ request, requestId }) => {
+    const url = new URL(request.url);
+    const rawQuery: Record<string, string> = {};
+    url.searchParams.forEach((value, key) => {
+      rawQuery[key] = value;
+    });
+
+    const queryCheck = validateWithSchema(listWorkspacesQuerySchema, rawQuery);
+    if (!queryCheck.ok) {
+      throw new ServiceError("VALIDATION_FAILED", 422, queryCheck.message, queryCheck.details);
+    }
+
+    const ctx = buildServiceContext(request, requestId, resolvePrincipal);
+    const workspaces = await getServices().workspaces.listWorkspaces(ctx, {
+      workflowKind: queryCheck.data.workflowKind,
+      status: queryCheck.data.status,
+      includeArchived: queryCheck.data.includeArchived === "true",
+    });
+
+    return apiSuccess({ workspaces }, { requestId });
+  });
+
+  const POST = withApiRoute(async ({ request, requestId }) => {
+    const body = await parseJsonBody(request, createWorkspaceRequestSchema);
+    const ctx = buildServiceContext(request, requestId, resolvePrincipal);
+    const created = await getServices().workspaces.createWorkspace(ctx, body);
+
+    return apiSuccess(created, { requestId, status: 201 });
+  });
+
+  return { GET, POST };
+}
+
+export function createWorkspaceItemHandlers(deps: WorkspaceRouteDependencies = {}) {
+  const { getServices, resolvePrincipal } = resolveHandlerDeps(deps);
+
+  async function extractWorkspaceId(routeContext: WorkspaceIdRouteContext): Promise<string> {
+    const params = await routeContext.params;
+    const parsed = validateWithSchema(workspaceIdParamSchema, params);
+    if (!parsed.ok) {
+      throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
+    }
+    return parsed.data.workspaceId;
+  }
+
+  const GET = withApiRoute<WorkspaceIdRouteContext>(
+    async ({ request, requestId, routeContext }) => {
+      const workspaceId = await extractWorkspaceId(routeContext);
+      const ctx = buildServiceContext(request, requestId, resolvePrincipal);
+      const result = await getServices().workspaces.getWorkspace(ctx, workspaceId);
+      return apiSuccess(result, { requestId });
+    }
+  );
+
+  const PATCH = withApiRoute<WorkspaceIdRouteContext>(
+    async ({ request, requestId, routeContext }) => {
+      const workspaceId = await extractWorkspaceId(routeContext);
+      const body = await parseJsonBody(request, autosaveWorkspaceRequestSchema);
+      const ctx = buildServiceContext(request, requestId, resolvePrincipal);
+      const updated = await getServices().workspaces.saveDraft(ctx, workspaceId, body);
+      return apiSuccess(updated, { requestId });
+    }
+  );
+
+  const DELETE = withApiRoute<WorkspaceIdRouteContext>(
+    async ({ request, requestId, routeContext }) => {
+      const workspaceId = await extractWorkspaceId(routeContext);
+      const ctx = buildServiceContext(request, requestId, resolvePrincipal);
+      await getServices().workspaces.deleteWorkspace(ctx, workspaceId);
+      return apiSuccess({ deleted: true, workspaceId }, { requestId });
+    }
+  );
+
+  return { GET, PATCH, DELETE };
+}
