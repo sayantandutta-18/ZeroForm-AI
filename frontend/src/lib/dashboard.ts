@@ -128,12 +128,13 @@ export function getLifecycleBadgeVariant(
 
 function mapSummaryToDashboardItem(summary: WorkspaceSummary): DashboardWorkspaceItem {
   const workflow = WORKFLOW_LOOKUP.get(summary.workflowKind);
+  const baseHref = workflow?.href ?? "/workspace";
   return {
     id: summary.id,
     title: summary.title,
     workflowKind: summary.workflowKind,
     workflowTitle: workflow?.title ?? summary.workflowKind,
-    href: workflow?.href ?? "/workspace",
+    href: `${baseHref}?workspaceId=${encodeURIComponent(summary.id)}`,
     status: summary.status,
     currentVersion: summary.currentVersion,
     publishedVersion: summary.publishedVersion,

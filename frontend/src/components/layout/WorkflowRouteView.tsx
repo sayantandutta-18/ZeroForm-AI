@@ -1,13 +1,62 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui";
 import { WORKFLOW_MODULES } from "@/features";
-import type { WorkflowModuleDescriptor } from "@/types";
+import { isWorkspaceInputMode, type WorkspaceInputMode } from "@/lib/workspace-creation";
+import type { PlanLifecycleState, WorkflowModuleDescriptor } from "@/types";
+
+export interface ActiveWorkspaceContext {
+  id: string;
+  title: string;
+  description?: string;
+  status: PlanLifecycleState;
+  currentVersion: number;
+  hasSeedPayload: boolean;
+  inputMode?: WorkspaceInputMode;
+}
 
 interface WorkflowRouteViewProps {
   workflow: WorkflowModuleDescriptor;
+  activeWorkspace?: ActiveWorkspaceContext | null;
 }
 
-export function WorkflowRouteView({ workflow }: WorkflowRouteViewProps) {
+function getNextStepGuidance(
+  inputMode: WorkspaceInputMode | undefined,
+  hasSeedPayload: boolean
+): { badge: string; message: string } {
+  if (inputMode === "sample" || hasSeedPayload) {
+    return {
+      badge: "Sample Dataset Loaded",
+      message:
+        "Synthetic seed dataset and starter constraints are loaded. Next step: inspect records and run validation/generation.",
+    };
+  }
+  if (inputMode === "import") {
+    return {
+      badge: "Ready for CSV / Document Import",
+      message:
+        "Blank draft initialized for file import. Next step: upload a CSV or document and review mapped columns.",
+    };
+  }
+  if (inputMode === "manual") {
+    return {
+      badge: "Ready for Manual Entry",
+      message:
+        "Blank draft initialized. Next step: enter courses, students, rooms, or faculty availability directly.",
+    };
+  }
+  return {
+    badge: "Workflow Overview",
+    message:
+      "Start a new saved draft via the guided creation wizard or switch between workflows below.",
+  };
+}
+
+export function WorkflowRouteView({ workflow, activeWorkspace }: WorkflowRouteViewProps) {
   const otherWorkflows = WORKFLOW_MODULES.filter((item) => item.id !== workflow.id);
+  const normalizedMode = isWorkspaceInputMode(activeWorkspace?.inputMode)
+    ? activeWorkspace?.inputMode
+    : undefined;
+  const nextStep = getNextStepGuidance(normalizedMode, Boolean(activeWorkspace?.hasSeedPayload));
 
   return (
     <div className="space-y-6">
@@ -16,26 +65,45 @@ export function WorkflowRouteView({ workflow }: WorkflowRouteViewProps) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                Workflow Entry
+                {activeWorkspace ? "Active Workspace Draft" : "Workflow Entry"}
               </span>
-              <span className="rounded-full border border-[var(--zf-info-border)] bg-info-bg px-2.5 py-0.5 font-mono text-xs font-medium text-info">
-                DRAFT
-              </span>
+              <Badge variant="info">{activeWorkspace?.status ?? "DRAFT"}</Badge>
+              {activeWorkspace ? (
+                <Badge variant="success">Saved v{activeWorkspace.currentVersion}</Badge>
+              ) : null}
             </div>
             <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              {workflow.title}
+              {activeWorkspace ? activeWorkspace.title : workflow.title}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-              {workflow.summary}
+              {activeWorkspace?.description ?? workflow.summary}
             </p>
           </div>
 
-          <Link
-            href="/workspace"
-            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-muted"
-          >
-            Back to Workspace
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/workspace/new?workflow=${workflow.id}`}
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-hover"
+            >
+              + New {workflow.shortTitle}
+            </Link>
+            <Link
+              href="/workspace"
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface-muted"
+            >
+              Back to Workspace
+            </Link>
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-lg border border-border-subtle bg-accent-soft/40 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">{nextStep.badge}</Badge>
+            {activeWorkspace ? (
+              <span className="font-mono text-xs text-ink-muted">ID: {activeWorkspace.id}</span>
+            ) : null}
+          </div>
+          <p className="mt-1.5 text-sm text-ink">{nextStep.message}</p>
         </div>
 
         <div className="mt-5 grid gap-4 border-t border-border-subtle pt-5 sm:grid-cols-2">

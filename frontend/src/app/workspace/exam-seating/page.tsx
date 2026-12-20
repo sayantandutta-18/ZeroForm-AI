@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkflowRouteView } from "@/components";
+import { WorkflowEntryLoader } from "@/app/workspace/_shared/WorkflowEntryLoader";
 import { getWorkflowModule } from "@/features";
 
 const workflow = getWorkflowModule("exam-seating");
@@ -9,6 +9,10 @@ export const metadata: Metadata = {
   description: workflow.summary,
 };
 
-export default function ExamSeatingPage() {
-  return <WorkflowRouteView workflow={workflow} />;
+export default function ExamSeatingPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return <WorkflowEntryLoader workflowId="exam-seating" searchParams={searchParams} />;
 }

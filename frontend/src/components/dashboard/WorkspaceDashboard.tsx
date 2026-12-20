@@ -126,7 +126,13 @@ export function WorkspaceDashboard({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Link
+              href="/workspace/new"
+              className="inline-flex h-9 items-center justify-center rounded-lg bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-hover"
+            >
+              + Create Workspace
+            </Link>
             <span className="rounded-lg border border-border-subtle bg-surface-muted px-3 py-1.5 font-medium text-ink">
               Persistence: <span className="font-mono">{persistenceProvider}</span>
             </span>
@@ -243,10 +249,10 @@ export function WorkspaceDashboard({
                     Filter table by {workflow.shortTitle}
                   </button>
                   <Link
-                    href={workflow.href}
+                    href={`/workspace/new?workflow=${workflow.id}`}
                     className="inline-flex h-9 items-center justify-center rounded-lg bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-hover"
                   >
-                    Open {workflow.shortTitle}
+                    Create {workflow.shortTitle}
                   </Link>
                 </CardFooter>
               </Card>
@@ -323,10 +329,10 @@ export function WorkspaceDashboard({
                   </button>
                 ) : null}
                 <Link
-                  href="/workspace/course-planner"
+                  href="/workspace/new"
                   className="inline-flex h-10 items-center justify-center rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover"
                 >
-                  Start CBCS Course Planner
+                  Create Workspace
                 </Link>
               </div>
             </CardContent>

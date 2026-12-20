@@ -15,6 +15,7 @@ export interface BreadcrumbItem {
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { label: "Landing", href: "/", badge: "Public" },
   { label: "Workspace Overview", href: "/workspace", badge: "Hub" },
+  { label: "Create Workspace", href: "/workspace/new", badge: "New" },
 ] as const;
 
 export const WORKFLOW_NAV_ITEMS: readonly NavItem[] = WORKFLOW_MODULES.map((workflow) => ({
@@ -26,6 +27,7 @@ export const WORKFLOW_NAV_ITEMS: readonly NavItem[] = WORKFLOW_MODULES.map((work
 const ROUTE_LABELS: Record<string, string> = {
   "/": "Home",
   "/workspace": "Workspace",
+  "/workspace/new": "Create Workspace",
   ...Object.fromEntries(WORKFLOW_MODULES.map((workflow) => [workflow.href, workflow.title])),
 };
 

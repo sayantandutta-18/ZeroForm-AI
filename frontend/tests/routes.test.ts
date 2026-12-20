@@ -7,13 +7,14 @@ import { getBreadcrumbs, PRIMARY_NAV_ITEMS, WORKFLOW_NAV_ITEMS } from "../src/li
 const EXPECTED_ROUTE_DIRS = [
   "src/app",
   "src/app/workspace",
+  "src/app/workspace/new",
   "src/app/workspace/course-planner",
   "src/app/workspace/student-arrangement",
   "src/app/workspace/exam-seating",
   "src/app/workspace/teacher-schedule",
 ];
 
-test("all 6 CP-10 routes have page.tsx and loading.tsx files", () => {
+test("all CP-10/CP-15 routes have page.tsx and loading.tsx files", () => {
   for (const dir of EXPECTED_ROUTE_DIRS) {
     assert.equal(
       fs.existsSync(path.resolve(process.cwd(), dir, "page.tsx")),
@@ -47,12 +48,13 @@ test("AppShell has no disabled placeholder navigation controls left in CP-10", (
   assert.equal(shellSource.includes("WORKFLOW_NAV_ITEMS"), true);
 });
 
-test("navigation items cover all 6 real routes with no duplicate hrefs", () => {
+test("navigation items cover all 7 real routes with no duplicate hrefs", () => {
   const allHrefs = [...PRIMARY_NAV_ITEMS, ...WORKFLOW_NAV_ITEMS].map((item) => item.href);
-  assert.equal(new Set(allHrefs).size, 6);
+  assert.equal(new Set(allHrefs).size, 7);
   assert.deepEqual(allHrefs, [
     "/",
     "/workspace",
+    "/workspace/new",
     "/workspace/course-planner",
     "/workspace/student-arrangement",
     "/workspace/exam-seating",
@@ -65,6 +67,11 @@ test("getBreadcrumbs computes accurate hierarchy across all routes", () => {
   assert.deepEqual(getBreadcrumbs("/workspace"), [
     { label: "Home", href: "/", isCurrent: false },
     { label: "Workspace", href: "/workspace", isCurrent: true },
+  ]);
+  assert.deepEqual(getBreadcrumbs("/workspace/new"), [
+    { label: "Home", href: "/", isCurrent: false },
+    { label: "Workspace", href: "/workspace", isCurrent: false },
+    { label: "Create Workspace", href: "/workspace/new", isCurrent: true },
   ]);
   assert.deepEqual(getBreadcrumbs("/workspace/course-planner"), [
     { label: "Home", href: "/", isCurrent: false },
