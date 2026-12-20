@@ -1,5 +1,29 @@
 /**
- * External provider & persistence adapter boundary (CP-07).
+ * External provider & persistence adapter boundary (CP-07 / CP-24).
  * Isolates local/Supabase persistence (CP-24) and Gemini AI providers (CP-44).
  */
+
 export const SERVER_ADAPTERS_LAYER = "server-adapters" as const;
+
+export {
+  EntityNotFoundError,
+  PersistenceError,
+  PersistenceUnavailableError,
+  PublishedImmutableError,
+  VersionConflictError,
+  type PersistenceAdapter,
+  type PersistenceHealth,
+  type RepositoryContext,
+  type WorkspaceCreateInput,
+  type WorkspaceUpdatePatch,
+} from "./persistence.types.ts";
+
+export { LocalDemoPersistenceAdapter, type LocalDemoAdapterOptions } from "./persistence.local.ts";
+
+export { SupabasePersistenceAdapter, type SupabaseAdapterConfig } from "./persistence.supabase.ts";
+
+export {
+  createPersistenceAdapter,
+  getDefaultPersistenceAdapter,
+  type PersistenceFactoryOptions,
+} from "./persistence.factory.ts";
