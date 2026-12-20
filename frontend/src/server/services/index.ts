@@ -36,6 +36,7 @@ import type {
   ValidatorPort,
 } from "./service.types.ts";
 import { StructuredAiDocumentExtractor } from "./structured-extraction.ts";
+import { StructuredAiRuleInterpreter } from "./structured-interpretation.ts";
 import { ValidationService } from "./validation.service.ts";
 import { WorkspaceService } from "./workspace.service.ts";
 
@@ -76,6 +77,11 @@ export {
   type DocumentExtractionStatus,
   type DocumentExtractionUploadInput,
 } from "./extraction.service.ts";
+export {
+  StructuredAiRuleInterpreter,
+  detectRuleContradictions,
+  type ContradictionCheckResult,
+} from "./structured-interpretation.ts";
 export {
   InterpretationService,
   type ConfirmConstraintResult,
@@ -125,6 +131,9 @@ export function createServerServices(
   const resolvedExtractor =
     options.documentExtractor ??
     (aiStatus.enabled ? new StructuredAiDocumentExtractor(aiAdapter) : undefined);
+  const resolvedInterpreter =
+    options.aiInterpreter ??
+    (aiStatus.enabled ? new StructuredAiRuleInterpreter(aiAdapter) : undefined);
 
   return {
     envSummary,
@@ -134,11 +143,7 @@ export function createServerServices(
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
     extractions: new DocumentExtractionService(repository, resolvedExtractor, options.aiTimeoutMs),
-    interpretation: new InterpretationService(
-      repository,
-      options.aiInterpreter,
-      options.aiTimeoutMs
-    ),
+    interpretation: new InterpretationService(repository, resolvedInterpreter, options.aiTimeoutMs),
     validation: new ValidationService(repository, options.validatorPort),
     generation: new GenerationService(repository, options.solverPort),
     exports: new ExportService(repository),
