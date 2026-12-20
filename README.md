@@ -41,10 +41,12 @@ Multimodal Academic & Campus Operations Workspace (`CBCS Course Planner`, `Stude
 
 ## Verification Scripts (run inside `frontend/`)
 
+- `npm run format:check` — Verify Prettier code formatting across `frontend/` (`npm run format` auto-formats)
+- `npm run lint` — Run ESLint (`next/core-web-vitals`, `next/typescript`, strict type imports, `@/*` alias rule)
+- `npm run typecheck` — Run TypeScript strict type-checking (`tsc --noEmit` with `strict` + `noUncheckedIndexedAccess`)
 - `npm test` — Run unit & bundle-leakage tests (`node --test tests/*.test.ts`)
-- `npm run lint` — Run ESLint across `frontend/`
-- `npm run typecheck` — Run TypeScript strict type-checking (`tsc --noEmit`)
 - `npm run build` — Build the Next.js production bundle
+- `npm run check` — Run the full quality gate (`format:check`, `lint`, `typecheck`, `test`, `build`)
 - `npm run start` — Serve the built production bundle locally
 
 ## Documentation & Checkpoint Plan

@@ -20,8 +20,8 @@ export default function HomePage() {
         </div>
         <h1 className="mt-2 text-2xl font-bold text-slate-900">{publicEnv.appName}</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Environment contract validated. Persistence: {safeRuntime.persistenceProvider}; AI provider:{" "}
-          {safeRuntime.aiProvider}.
+          Environment contract validated. Persistence: {safeRuntime.persistenceProvider}; AI
+          provider: {safeRuntime.aiProvider}.
         </p>
       </div>
     </main>
