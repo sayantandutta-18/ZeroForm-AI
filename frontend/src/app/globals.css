@@ -1,1 +1,144 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --zf-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --zf-font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces & Navigation */
+  --zf-bg-canvas: #f8fafc;
+  --zf-bg-surface: #ffffff;
+  --zf-bg-surface-muted: #f1f5f9;
+  --zf-bg-nav: #0f1e36;
+  --zf-bg-nav-hover: #172b4d;
+
+  /* Ink & Contrast */
+  --zf-text-primary: #0f172a;
+  --zf-text-secondary: #475569;
+  --zf-text-muted: #64748b;
+  --zf-text-inverse: #f8fafc;
+
+  /* Brand Accent (WCAG AA on light surfaces; bright cyan reserved for dark nav) */
+  --zf-accent: #0e7490;
+  --zf-accent-hover: #0c637a;
+  --zf-accent-soft: #ecfeff;
+  --zf-accent-bright: #22d3ee;
+
+  /* Semantic Status */
+  --zf-success: #15803d;
+  --zf-success-bg: #f0fdf4;
+  --zf-success-border: #bbf7d0;
+  --zf-warning: #b45309;
+  --zf-warning-bg: #fffbeb;
+  --zf-warning-border: #fde68a;
+  --zf-danger: #b91c1c;
+  --zf-danger-bg: #fef2f2;
+  --zf-danger-border: #fecaca;
+  --zf-info: #1d4ed8;
+  --zf-info-bg: #eff6ff;
+  --zf-info-border: #bfdbfe;
+
+  /* Borders & Focus */
+  --zf-border-subtle: #e2e8f0;
+  --zf-border-strong: #cbd5e1;
+  --zf-focus-ring: #0284c7;
+  --zf-focus-offset: 2px;
+
+  /* Radii */
+  --zf-radius-sm: 0.375rem;
+  --zf-radius-md: 0.5rem;
+  --zf-radius-lg: 0.75rem;
+  --zf-radius-xl: 1rem;
+  --zf-radius-pill: 9999px;
+
+  /* Elevation */
+  --zf-shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.06);
+  --zf-shadow-md: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.04);
+  --zf-shadow-lg: 0 12px 28px -4px rgb(15 23 42 / 0.12), 0 4px 10px -4px rgb(15 23 42 / 0.06);
+
+  /* Spacing & Layout Dimensions */
+  --zf-space-1: 0.25rem;
+  --zf-space-2: 0.5rem;
+  --zf-space-3: 0.75rem;
+  --zf-space-4: 1rem;
+  --zf-space-6: 1.5rem;
+  --zf-space-8: 2rem;
+  --zf-space-12: 3rem;
+  --zf-nav-width: 16rem;
+  --zf-topbar-height: 3.75rem;
+}
+
+@theme inline {
+  --font-sans: var(--zf-font-sans);
+  --font-mono: var(--zf-font-mono);
+
+  --color-canvas: var(--zf-bg-canvas);
+  --color-surface: var(--zf-bg-surface);
+  --color-surface-muted: var(--zf-bg-surface-muted);
+  --color-nav: var(--zf-bg-nav);
+  --color-nav-hover: var(--zf-bg-nav-hover);
+
+  --color-ink: var(--zf-text-primary);
+  --color-ink-secondary: var(--zf-text-secondary);
+  --color-ink-muted: var(--zf-text-muted);
+  --color-ink-inverse: var(--zf-text-inverse);
+
+  --color-accent: var(--zf-accent);
+  --color-accent-hover: var(--zf-accent-hover);
+  --color-accent-soft: var(--zf-accent-soft);
+  --color-accent-bright: var(--zf-accent-bright);
+
+  --color-success: var(--zf-success);
+  --color-success-bg: var(--zf-success-bg);
+  --color-warning: var(--zf-warning);
+  --color-warning-bg: var(--zf-warning-bg);
+  --color-danger: var(--zf-danger);
+  --color-danger-bg: var(--zf-danger-bg);
+  --color-info: var(--zf-info);
+  --color-info-bg: var(--zf-info-bg);
+
+  --color-border-subtle: var(--zf-border-subtle);
+  --color-border-strong: var(--zf-border-strong);
+
+  --radius-sm: var(--zf-radius-sm);
+  --radius-md: var(--zf-radius-md);
+  --radius-lg: var(--zf-radius-lg);
+  --radius-xl: var(--zf-radius-xl);
+
+  --shadow-sm: var(--zf-shadow-sm);
+  --shadow-md: var(--zf-shadow-md);
+  --shadow-lg: var(--zf-shadow-lg);
+}
+
+@layer base {
+  html {
+    font-family: var(--zf-font-sans);
+    background-color: var(--zf-bg-canvas);
+    color: var(--zf-text-primary);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--zf-bg-canvas);
+    color: var(--zf-text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--zf-focus-ring);
+    outline-offset: var(--zf-focus-offset);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
