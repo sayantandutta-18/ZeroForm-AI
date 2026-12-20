@@ -5,7 +5,7 @@
 
 import { getDefaultPersistenceAdapter, getSafeAiProviderStatus } from "../adapters/index.ts";
 import { getSafeEnvSummary, getServerEnv } from "../env.ts";
-import { getAiFeatureAvailability } from "../services/index.ts";
+import { getAiFeatureAvailability, getDataHandlingDisclosure } from "../services/index.ts";
 import { apiSuccess, withApiRoute } from "./api-response.ts";
 
 export function createHealthHandlers() {
@@ -24,6 +24,7 @@ export function createHealthHandlers() {
           capabilities: getAiFeatureAvailability(aiStatus),
         },
         environment: envSummary,
+        dataHandling: getDataHandlingDisclosure(envSummary, aiStatus),
       },
       { requestId }
     );
