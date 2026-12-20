@@ -5,20 +5,24 @@
 
 import { getDefaultPersistenceAdapter, getSafeAiProviderStatus } from "../adapters/index.ts";
 import { getSafeEnvSummary, getServerEnv } from "../env.ts";
+import { getAiFeatureAvailability } from "../services/index.ts";
 import { apiSuccess, withApiRoute } from "./api-response.ts";
 
 export function createHealthHandlers() {
   const GET = withApiRoute(async ({ requestId }) => {
     const envSummary = getSafeEnvSummary(getServerEnv());
     const persistence = await getDefaultPersistenceAdapter().healthCheck();
-    const ai = getSafeAiProviderStatus();
+    const aiStatus = getSafeAiProviderStatus();
 
     return apiSuccess(
       {
         status: "ok",
         service: "zeroform-ai-api",
         persistence,
-        ai,
+        ai: {
+          ...aiStatus,
+          capabilities: getAiFeatureAvailability(aiStatus),
+        },
         environment: envSummary,
       },
       { requestId }

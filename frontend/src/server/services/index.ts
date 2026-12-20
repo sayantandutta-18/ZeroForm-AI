@@ -7,6 +7,12 @@
 export const SERVER_SERVICES_LAYER = "server-services" as const;
 
 export {
+  getAiFeatureAvailability,
+  isAiUnavailableError,
+  type AiFeatureAvailability,
+  type AiFeatureAvailabilitySummary,
+} from "./ai-fallback.ts";
+export {
   DEFAULT_AI_TIMEOUT_MS,
   executeWithSafeRetry,
   isRetryableServiceError,

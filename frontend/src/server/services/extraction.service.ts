@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { ExtractionRecord, ImportBatch, Uuid } from "@/types";
 import type { WorkspaceRepository } from "../repositories/index.ts";
 import { SCHEMA_LIMITS } from "../schemas.ts";
+import { isAiUnavailableError } from "./ai-fallback.ts";
 import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
@@ -173,8 +174,16 @@ export class DocumentExtractionService {
     const now = new Date().toISOString();
     const sourceKind = normalizedMime === "application/pdf" ? "pdf" : "image";
 
-    if (!this.extractorPort) {
-      const fallbackBatch: ImportBatch = {
+    const buildUnavailableFallback = (reason: string): DocumentExtractionResult => ({
+      workspaceId: workspace.id,
+      workspaceVersion: workspace.currentVersion,
+      extractionStatus: "ai_unavailable_fallback",
+      usedAiProvider: false,
+      providerName: null,
+      fallbackAvailable: true,
+      fallbackReason: reason,
+      lowConfidenceCount: 0,
+      batch: {
         id: batchId,
         workspaceId: workspace.id,
         sourceKind,
@@ -187,36 +196,39 @@ export class DocumentExtractionService {
         errorCount: 0,
         createdBy: workspace.ownerUserId,
         createdAt: now,
-      };
+      },
+      records: [],
+    });
 
-      return {
-        workspaceId: workspace.id,
-        workspaceVersion: workspace.currentVersion,
-        extractionStatus: "ai_unavailable_fallback",
-        usedAiProvider: false,
-        providerName: null,
-        fallbackAvailable: true,
-        fallbackReason:
-          "AI document extraction provider is not configured; use CSV import or manual entry instead.",
-        lowConfidenceCount: 0,
-        batch: fallbackBatch,
-        records: [],
-      };
+    if (!this.extractorPort) {
+      return buildUnavailableFallback(
+        "AI document extraction provider is not configured; use CSV import or manual entry instead."
+      );
     }
 
     const extractor = this.extractorPort;
-    const extracted = await runWithTimeout(
-      () =>
-        extractor.extractDocument({
-          workspaceId: workspace.id,
-          workflowKind: workspace.workflowKind,
-          fileName: input.fileName,
-          mimeType: normalizedMime,
-          bytes: input.bytes,
-        }),
-      this.aiTimeoutMs,
-      `Document extraction timed out after ${this.aiTimeoutMs}ms.`
-    );
+    let extracted: Awaited<ReturnType<DocumentExtractorPort["extractDocument"]>>;
+    try {
+      extracted = await runWithTimeout(
+        () =>
+          extractor.extractDocument({
+            workspaceId: workspace.id,
+            workflowKind: workspace.workflowKind,
+            fileName: input.fileName,
+            mimeType: normalizedMime,
+            bytes: input.bytes,
+          }),
+        this.aiTimeoutMs,
+        `Document extraction timed out after ${this.aiTimeoutMs}ms.`
+      );
+    } catch (error) {
+      if (isAiUnavailableError(error)) {
+        return buildUnavailableFallback(
+          "AI document extraction is currently unavailable; continue using CSV import, sample templates, or manual entry."
+        );
+      }
+      throw error;
+    }
 
     if (!Array.isArray(extracted?.records)) {
       throw new ServiceError(
