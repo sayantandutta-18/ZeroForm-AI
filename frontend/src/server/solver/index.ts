@@ -137,3 +137,16 @@ export {
   type GenerateExamSeatingResult,
   type ValidateExamSeatingInput,
 } from "./exam-seating.ts";
+
+export {
+  buildStudentArrangementModel,
+  canPartitionWithoutRemainder,
+  computeTargetTeamCount,
+  createSampleStudentArrangementInput,
+  getNormalizedStudentSkills,
+  validateStudentArrangementModel,
+  type StudentArrangementModel,
+  type StudentModelIssue,
+  type StudentModelIssueCode,
+  type StudentModelValidationResult,
+} from "./student-model.ts";
