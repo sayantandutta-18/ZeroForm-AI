@@ -400,6 +400,7 @@ export function renderPrintHtml(params: {
     '<html lang="en">',
     "<head>",
     '  <meta charset="utf-8">',
+    "  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
     `  <title>${escapeHtml(workspace.title)} — v${versionNumber} Print Export</title>`,
     "  <style>",
     "    body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; color: #0f172a; margin: 24px; }",

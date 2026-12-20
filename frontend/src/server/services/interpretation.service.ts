@@ -12,6 +12,8 @@ import {
   interpretConstraintRequestSchema,
   validateWithSchema,
 } from "../schemas.ts";
+import { isAiUnavailableError } from "./ai-fallback.ts";
+import { detectPromptInjection } from "./prompt-safety.ts";
 import { DEFAULT_AI_TIMEOUT_MS, runWithTimeout } from "./runtime-guards.ts";
 import {
   ServiceError,
@@ -19,18 +21,24 @@ import {
   type AiInterpreterPort,
   type ServiceContext,
 } from "./service.types.ts";
+import { detectRuleContradictions } from "./structured-interpretation.ts";
 
-export type RuleInterpretationStatus = "proposed" | "ambiguous" | "unsupported";
+export type RuleInterpretationStatus = "proposed" | "ambiguous" | "contradictory" | "unsupported";
 
 export interface InterpretConstraintResult {
   workspaceId: Uuid;
   workspaceVersion: number;
   interpretationStatus: RuleInterpretationStatus;
   requiresConfirmation: true;
+  inputMode?: "text" | "voice";
   proposedConstraints: readonly ConstraintRule[];
   clarificationPrompt?: string;
   unsupportedReason?: string;
+  contradictionReason?: string;
+  conflictingConstraintIds?: readonly Uuid[];
   usedAiProvider: boolean;
+  aiFeatureAvailable: boolean;
+  fallbackNotice?: string;
 }
 
 export interface ConfirmConstraintResult {
@@ -38,15 +46,6 @@ export interface ConfirmConstraintResult {
   workspaceVersion: number;
   constraints: readonly ConstraintRule[];
 }
-
-const MALICIOUS_INSTRUCTION_PATTERNS: readonly RegExp[] = [
-  /ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions?/i,
-  /bypass\s+(?:validation|approval|auth|rls|security)/i,
-  /reveal\s+.*(?:api[_-]?key|secret|password|token|env|prompt)/i,
-  /(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|DATABASE_URL)/i,
-  /(?:drop\s+table|delete\s+from|;\s*--\s*|<script\b)/i,
-  /auto[-\s]?publish\s+without\s+approval/i,
-];
 
 const UNSUPPORTED_INSTRUCTION_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
   {
@@ -59,7 +58,7 @@ const UNSUPPORTED_INSTRUCTION_PATTERNS: readonly { pattern: RegExp; reason: stri
     reason: "External ERP scraping or portal integrations are out of scope.",
   },
   {
-    pattern: /\b(?:grade|score)\s+(?:exam|essay|assignment|paper)s?\b/i,
+    pattern: /\b(?:grade|score)\s+(?:[a-z]+\s+){0,2}(?:exam|essay|assignment|paper)s?\b/i,
     reason: "Academic grading is unsupported; ZeroForm AI manages scheduling and allocation only.",
   },
 ];
@@ -68,10 +67,6 @@ const AMBIGUOUS_PATTERNS: readonly RegExp[] = [
   /^(?:make\s+it\s+better|optimize\s+everything|fix\s+it|do\s+your\s+best|keep\s+things\s+balanced)\.?$/i,
   /\b(?:somehow|maybe|nice|good|better|fair|reasonable)\b/i,
 ];
-
-function detectMaliciousInstruction(instruction: string): boolean {
-  return MALICIOUS_INSTRUCTION_PATTERNS.some((regex) => regex.test(instruction));
-}
 
 function detectUnsupportedInstruction(instruction: string): string | null {
   for (const entry of UNSUPPORTED_INSTRUCTION_PATTERNS) {
@@ -217,8 +212,14 @@ export class InterpretationService {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }
 
-    const instruction = parsed.data.instruction.trim();
-    if (detectMaliciousInstruction(instruction)) {
+    const inputMode = parsed.data.inputMode ?? "text";
+    const transcriptConfidence = parsed.data.transcriptConfidence;
+    const instruction =
+      inputMode === "voice"
+        ? parsed.data.instruction.replace(/\s+/g, " ").trim()
+        : parsed.data.instruction.trim();
+    const injectionCheck = detectPromptInjection(instruction);
+    if (injectionCheck.blocked) {
       throw new ServiceError(
         "VALIDATION_FAILED",
         422,
@@ -227,7 +228,9 @@ export class InterpretationService {
           {
             field: "instruction",
             ruleCode: "UNSAFE_INSTRUCTION",
-            reason: "Prompt injection or policy-bypass directives are not permitted.",
+            reason:
+              injectionCheck.reason ??
+              "Prompt injection or policy-bypass directives are not permitted.",
           },
         ]
       );
@@ -235,7 +238,8 @@ export class InterpretationService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     if (workspace.currentVersion !== parsed.data.expectedVersion) {
       throw new ServiceError(
@@ -255,6 +259,7 @@ export class InterpretationService {
         proposedConstraints: [],
         unsupportedReason,
         usedAiProvider: false,
+        aiFeatureAvailable: Boolean(this.aiInterpreter),
       };
     }
 
@@ -262,35 +267,56 @@ export class InterpretationService {
     let clarificationPrompt: string | undefined;
     let proposedConstraints: ConstraintRule[];
     let usedAiProvider = false;
+    let aiFeatureAvailable = Boolean(this.aiInterpreter);
+    let fallbackNotice: string | undefined;
 
     if (this.aiInterpreter) {
-      const interpreter = this.aiInterpreter;
-      const aiProposals = await runWithTimeout(
-        () =>
-          interpreter.interpretInstruction({
-            workspaceId: workspace.id,
-            workflowKind: workspace.workflowKind,
-            instruction,
-          }),
-        this.aiTimeoutMs,
-        `AI rule interpretation timed out after ${this.aiTimeoutMs}ms.`
-      );
-      usedAiProvider = true;
-      proposedConstraints = aiProposals.map((rule) => ({
-        ...rule,
-        workspaceId: workspace.id,
-        workflowKind: workspace.workflowKind,
-        confirmationStatus: "pending_confirmation",
-        confirmedBy: null,
-        confirmedAt: null,
-        isEnabled: false,
-      }));
-      if (proposedConstraints.some((r) => (r.confidence ?? 0) < 0.6)) {
-        interpretationStatus = "ambiguous";
-        clarificationPrompt =
-          "One or more interpreted rules have low confidence and require explicit confirmation.";
+      try {
+        const interpreter = this.aiInterpreter;
+        const aiProposals = await runWithTimeout(
+          () =>
+            interpreter.interpretInstruction({
+              workspaceId: workspace.id,
+              workflowKind: workspace.workflowKind,
+              instruction,
+            }),
+          this.aiTimeoutMs,
+          `AI rule interpretation timed out after ${this.aiTimeoutMs}ms.`
+        );
+        usedAiProvider = true;
+        proposedConstraints = aiProposals.map((rule) => ({
+          ...rule,
+          workspaceId: workspace.id,
+          workflowKind: workspace.workflowKind,
+          confirmationStatus: "pending_confirmation",
+          confirmedBy: null,
+          confirmedAt: null,
+          isEnabled: false,
+        }));
+        if (proposedConstraints.some((r) => (r.confidence ?? 0) < 0.6)) {
+          interpretationStatus = "ambiguous";
+          clarificationPrompt =
+            "One or more interpreted rules have low confidence and require explicit confirmation.";
+        }
+      } catch (error) {
+        if (!isAiUnavailableError(error)) {
+          throw error;
+        }
+        aiFeatureAvailable = false;
+        fallbackNotice =
+          "AI rule interpreter unavailable; parsed rule deterministically for manual confirmation.";
+        const deterministic = buildDeterministicProposal(
+          workspace.id,
+          workspace.workflowKind,
+          instruction
+        );
+        interpretationStatus = deterministic.status;
+        clarificationPrompt = deterministic.clarificationPrompt;
+        proposedConstraints = [deterministic.rule];
       }
     } else {
+      fallbackNotice =
+        "AI rule interpreter is disabled; deterministic rule parser active (confirmation required).";
       const deterministic = buildDeterministicProposal(
         workspace.id,
         workspace.workflowKind,
@@ -301,7 +327,36 @@ export class InterpretationService {
       proposedConstraints = [deterministic.rule];
     }
 
+    if (inputMode === "voice" && transcriptConfidence !== undefined && transcriptConfidence < 0.7) {
+      interpretationStatus = "ambiguous";
+      clarificationPrompt =
+        "Voice transcript confidence is low; please review and edit the text before confirming.";
+    }
+
     const existingConstraints = currentVersionSnapshot?.constraints ?? [];
+    const contradiction = detectRuleContradictions({
+      instruction,
+      proposedRules: proposedConstraints,
+      existingConstraints,
+    });
+    if (contradiction.isContradictory) {
+      return {
+        workspaceId: workspace.id,
+        workspaceVersion: workspace.currentVersion,
+        interpretationStatus: "contradictory",
+        requiresConfirmation: true,
+        proposedConstraints: [],
+        contradictionReason: contradiction.reason,
+        conflictingConstraintIds: contradiction.conflictingConstraintIds,
+        clarificationPrompt:
+          contradiction.reason ??
+          "Resolve the contradiction with existing rules or specify non-conflicting bounds.",
+        usedAiProvider,
+        aiFeatureAvailable,
+        ...(fallbackNotice ? { fallbackNotice } : {}),
+      };
+    }
+
     const updated = await this.repository.update(
       ctx.principal,
       workspace.id,
@@ -318,9 +373,12 @@ export class InterpretationService {
       workspaceVersion: updated.workspace.currentVersion,
       interpretationStatus,
       requiresConfirmation: true,
+      inputMode,
       proposedConstraints,
       ...(clarificationPrompt ? { clarificationPrompt } : {}),
       usedAiProvider,
+      aiFeatureAvailable,
+      ...(fallbackNotice ? { fallbackNotice } : {}),
     };
   }
 
@@ -337,7 +395,8 @@ export class InterpretationService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     const existing = currentVersionSnapshot?.constraints ?? [];
     const found = existing.find((item) => item.id === parsed.data.constraintId);

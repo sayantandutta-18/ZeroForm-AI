@@ -346,6 +346,8 @@ export const correctExtractionRecordRequestSchema = z.strictObject({
 export const interpretConstraintRequestSchema = z.strictObject({
   expectedVersion: z.number().int().min(1),
   instruction: boundedString(3, SCHEMA_LIMITS.instructionMax),
+  inputMode: z.enum(["text", "voice"]).optional(),
+  transcriptConfidence: z.number().min(0).max(1).optional(),
 });
 
 export const confirmConstraintRequestSchema = z.strictObject({

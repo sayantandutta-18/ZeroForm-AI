@@ -8,7 +8,14 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { AuditEvent, Uuid, Workspace, WorkspaceVersion } from "@/types";
+import type {
+  AuditEvent,
+  ImportBatch,
+  ImportBatchStatus,
+  Uuid,
+  Workspace,
+  WorkspaceVersion,
+} from "@/types";
 import {
   EntityNotFoundError,
   PublishedImmutableError,
@@ -16,7 +23,9 @@ import {
   type PersistenceAdapter,
   type PersistenceHealth,
   type RepositoryContext,
+  type TrackedExtractionRecord,
   type WorkspaceCreateInput,
+  type WorkspaceImportProvenance,
   type WorkspaceUpdatePatch,
 } from "./persistence.types.ts";
 
@@ -24,6 +33,8 @@ interface LocalStoreSnapshot {
   workspaces: Workspace[];
   versions: WorkspaceVersion[];
   auditEvents: AuditEvent[];
+  importBatches: ImportBatch[];
+  extractionRecords: TrackedExtractionRecord[];
 }
 
 export interface LocalDemoAdapterOptions {
@@ -35,6 +46,8 @@ function emptySnapshot(): LocalStoreSnapshot {
     workspaces: [],
     versions: [],
     auditEvents: [],
+    importBatches: [],
+    extractionRecords: [],
   };
 }
 
@@ -59,6 +72,12 @@ export class LocalDemoPersistenceAdapter implements PersistenceAdapter {
       workspaces: Array.isArray(parsed.workspaces) ? structuredClone(parsed.workspaces) : [],
       versions: Array.isArray(parsed.versions) ? structuredClone(parsed.versions) : [],
       auditEvents: Array.isArray(parsed.auditEvents) ? structuredClone(parsed.auditEvents) : [],
+      importBatches: Array.isArray(parsed.importBatches)
+        ? structuredClone(parsed.importBatches)
+        : [],
+      extractionRecords: Array.isArray(parsed.extractionRecords)
+        ? structuredClone(parsed.extractionRecords)
+        : [],
     };
   }
 
@@ -181,6 +200,16 @@ export class LocalDemoPersistenceAdapter implements PersistenceAdapter {
 
     this.state.workspaces.splice(index, 1);
     this.state.versions = this.state.versions.filter((v) => v.workspaceId !== workspaceId);
+    this.state.importBatches = this.state.importBatches.filter(
+      (b) => b.workspaceId !== workspaceId
+    );
+    this.state.extractionRecords = this.state.extractionRecords.filter(
+      (r) => r.workspaceId !== workspaceId
+    );
+    // Match SQL `audit_events.workspace_id ... ON DELETE SET NULL` semantics
+    this.state.auditEvents = this.state.auditEvents.map((event) =>
+      event.workspaceId === workspaceId ? { ...event, workspaceId: null } : event
+    );
     await this.persistSnapshot();
   }
 
@@ -251,6 +280,86 @@ export class LocalDemoPersistenceAdapter implements PersistenceAdapter {
         (workspaceId === undefined || event.workspaceId === workspaceId)
     );
     return structuredClone(filtered);
+  }
+
+  async saveImportProvenance(
+    ctx: RepositoryContext,
+    workspaceId: Uuid,
+    input: { batch: ImportBatch; records: readonly TrackedExtractionRecord[] }
+  ): Promise<void> {
+    const workspace = await this.getWorkspace(ctx, workspaceId);
+    if (!workspace) {
+      throw new EntityNotFoundError("Workspace", workspaceId);
+    }
+    this.state.importBatches.push(structuredClone(input.batch));
+    for (const rec of input.records) {
+      this.state.extractionRecords.push(structuredClone(rec));
+    }
+    await this.persistSnapshot();
+  }
+
+  async getImportProvenance(
+    ctx: RepositoryContext,
+    workspaceId: Uuid
+  ): Promise<WorkspaceImportProvenance> {
+    const workspace = await this.getWorkspace(ctx, workspaceId);
+    if (!workspace) {
+      throw new EntityNotFoundError("Workspace", workspaceId);
+    }
+    const batches = this.state.importBatches
+      .filter((b) => b.workspaceId === workspaceId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const records = this.state.extractionRecords.filter((r) => r.workspaceId === workspaceId);
+    return {
+      batches: structuredClone(batches),
+      records: structuredClone(records),
+    };
+  }
+
+  async updateImportBatchStatus(
+    ctx: RepositoryContext,
+    workspaceId: Uuid,
+    batchId: Uuid,
+    status: ImportBatchStatus
+  ): Promise<ImportBatch | null> {
+    const workspace = await this.getWorkspace(ctx, workspaceId);
+    if (!workspace) {
+      return null;
+    }
+    const idx = this.state.importBatches.findIndex(
+      (b) => b.id === batchId && b.workspaceId === workspaceId
+    );
+    if (idx === -1) {
+      return null;
+    }
+    const updated: ImportBatch = {
+      ...this.state.importBatches[idx]!,
+      status,
+    };
+    this.state.importBatches[idx] = structuredClone(updated);
+    await this.persistSnapshot();
+    return structuredClone(updated);
+  }
+
+  async saveExtractionRecord(
+    ctx: RepositoryContext,
+    record: TrackedExtractionRecord
+  ): Promise<TrackedExtractionRecord> {
+    const workspace = await this.getWorkspace(ctx, record.workspaceId);
+    if (!workspace) {
+      throw new EntityNotFoundError("Workspace", record.workspaceId);
+    }
+    const idx = this.state.extractionRecords.findIndex(
+      (r) => r.id === record.id && r.workspaceId === record.workspaceId
+    );
+    const cloned = structuredClone(record);
+    if (idx === -1) {
+      this.state.extractionRecords.push(cloned);
+    } else {
+      this.state.extractionRecords[idx] = cloned;
+    }
+    await this.persistSnapshot();
+    return structuredClone(cloned);
   }
 
   async reset(): Promise<void> {

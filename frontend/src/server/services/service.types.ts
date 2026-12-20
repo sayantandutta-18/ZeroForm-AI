@@ -127,6 +127,7 @@ export interface ExtractedDocumentItem {
   rawPayload: JsonObject;
   normalizedPayload: JsonObject;
   confidence: number;
+  lowConfidenceFields?: readonly string[];
 }
 
 export interface DocumentExtractorPort {

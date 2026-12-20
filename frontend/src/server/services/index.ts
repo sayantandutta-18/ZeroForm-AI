@@ -7,6 +7,29 @@
 export const SERVER_SERVICES_LAYER = "server-services" as const;
 
 export {
+  getAiFeatureAvailability,
+  isAiUnavailableError,
+  type AiFeatureAvailability,
+  type AiFeatureAvailabilitySummary,
+} from "./ai-fallback.ts";
+export { getDataHandlingDisclosure, type DataHandlingDisclosure } from "./privacy-disclosure.ts";
+export {
+  assertSafeCsvCell,
+  assertSafeCsvText,
+  assertSafeDocumentBinary,
+  decodeStrictBase64,
+  normalizeMimeType,
+  sanitizeAndValidateFileName,
+} from "./file-security.ts";
+export {
+  assertSafeAiStructuredOutput,
+  detectPromptInjection,
+  minimizeAndRedactForProvider,
+  sanitizeFileNameForPrompt,
+  wrapUntrustedDataForPrompt,
+  type PromptInjectionCheckResult,
+} from "./prompt-safety.ts";
+export {
   DEFAULT_AI_TIMEOUT_MS,
   executeWithSafeRetry,
   isRetryableServiceError,
@@ -27,6 +50,7 @@ import { createWorkspaceRepository, type WorkspaceRepository } from "../reposito
 import { ExportService } from "./export.service.ts";
 import { DocumentExtractionService } from "./extraction.service.ts";
 import { GenerationService } from "./generation.service.ts";
+import { ImportProvenanceService } from "./import-provenance.service.ts";
 import { ImportService } from "./import.service.ts";
 import { InterpretationService } from "./interpretation.service.ts";
 import type {
@@ -35,6 +59,8 @@ import type {
   SolverPort,
   ValidatorPort,
 } from "./service.types.ts";
+import { StructuredAiDocumentExtractor } from "./structured-extraction.ts";
+import { StructuredAiRuleInterpreter } from "./structured-interpretation.ts";
 import { ValidationService } from "./validation.service.ts";
 import { WorkspaceService } from "./workspace.service.ts";
 
@@ -57,11 +83,24 @@ export {
   type NormalizedCsvRowResult,
 } from "./csv-normalization.ts";
 export {
+  ImportProvenanceService,
+  type ApplyReviewedBatchResult,
+  type ProvenanceSummaryCounts,
+  type ReviewExtractionRecordResult,
+  type WorkspaceProvenanceResult,
+} from "./import-provenance.service.ts";
+export {
   ImportService,
   type CsvImportPreviewResult,
   type ImportRowError,
   type RawCsvUploadInput,
 } from "./import.service.ts";
+export {
+  EXTRACTION_PAYLOAD_SCHEMAS,
+  StructuredAiDocumentExtractor,
+  buildStructuredExtractionPrompt,
+  parseAndValidateAiExtractionOutput,
+} from "./structured-extraction.ts";
 export {
   DocumentExtractionService,
   LOW_CONFIDENCE_THRESHOLD,
@@ -69,6 +108,11 @@ export {
   type DocumentExtractionStatus,
   type DocumentExtractionUploadInput,
 } from "./extraction.service.ts";
+export {
+  StructuredAiRuleInterpreter,
+  detectRuleContradictions,
+  type ContradictionCheckResult,
+} from "./structured-interpretation.ts";
 export {
   InterpretationService,
   type ConfirmConstraintResult,
@@ -90,6 +134,7 @@ export interface ServerServicesContainer {
   repository: WorkspaceRepository;
   workspaces: WorkspaceService;
   imports: ImportService;
+  provenance: ImportProvenanceService;
   extractions: DocumentExtractionService;
   interpretation: InterpretationService;
   validation: ValidationService;
@@ -115,6 +160,12 @@ export function createServerServices(
   const repository = createWorkspaceRepository(adapter);
   const aiAdapter = options.aiAdapter ?? createAiProviderAdapter();
   const aiStatus = getSafeAiProviderStatus(aiAdapter);
+  const resolvedExtractor =
+    options.documentExtractor ??
+    (aiStatus.enabled ? new StructuredAiDocumentExtractor(aiAdapter) : undefined);
+  const resolvedInterpreter =
+    options.aiInterpreter ??
+    (aiStatus.enabled ? new StructuredAiRuleInterpreter(aiAdapter) : undefined);
 
   return {
     envSummary,
@@ -123,16 +174,9 @@ export function createServerServices(
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
-    extractions: new DocumentExtractionService(
-      repository,
-      options.documentExtractor,
-      options.aiTimeoutMs
-    ),
-    interpretation: new InterpretationService(
-      repository,
-      options.aiInterpreter,
-      options.aiTimeoutMs
-    ),
+    provenance: new ImportProvenanceService(repository),
+    extractions: new DocumentExtractionService(repository, resolvedExtractor, options.aiTimeoutMs),
+    interpretation: new InterpretationService(repository, resolvedInterpreter, options.aiTimeoutMs),
     validation: new ValidationService(repository, options.validatorPort),
     generation: new GenerationService(repository, options.solverPort),
     exports: new ExportService(repository),

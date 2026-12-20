@@ -73,7 +73,8 @@ export class ValidationService {
 
     const { workspace, currentVersionSnapshot } = await this.repository.getById(
       ctx.principal,
-      workspaceId
+      workspaceId,
+      "write"
     );
     const report = await this.validatorPort.validate({
       workspace,

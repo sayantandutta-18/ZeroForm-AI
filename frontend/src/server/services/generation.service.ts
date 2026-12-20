@@ -117,7 +117,7 @@ export class GenerationService {
       throw new ServiceError("VALIDATION_FAILED", 422, parsed.message, parsed.details);
     }
 
-    const existing = await this.repository.getById(ctx.principal, workspaceId);
+    const existing = await this.repository.getById(ctx.principal, workspaceId, "write");
     if (
       existing.workspace.currentVersion === parsed.data.expectedVersion &&
       !existing.currentVersionSnapshot?.inputDataset

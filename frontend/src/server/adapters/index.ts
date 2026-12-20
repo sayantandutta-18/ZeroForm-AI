@@ -15,7 +15,10 @@ export {
   type PersistenceAdapter,
   type PersistenceHealth,
   type RepositoryContext,
+  type ExtractionCorrectionEntry,
+  type TrackedExtractionRecord,
   type WorkspaceCreateInput,
+  type WorkspaceImportProvenance,
   type WorkspaceUpdatePatch,
 } from "./persistence.types.ts";
 
@@ -31,6 +34,7 @@ export {
 
 export {
   AccessControlError,
+  assertCanCreateWorkspace,
   assertWorkspaceAccess,
   type AccessPrincipal,
   type WorkspaceAccessAction,

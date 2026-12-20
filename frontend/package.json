@@ -17,10 +17,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test tests/*.test.ts",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
+    "deploy:preflight": "node scripts/deploy-preflight.mjs"
   },
   "dependencies": {
-    "next": "15.3.2",
+    "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "zod": "4.6.7"
@@ -31,7 +32,7 @@
     "@types/react": "19.1.4",
     "@types/react-dom": "19.1.5",
     "eslint": "9.27.0",
-    "eslint-config-next": "15.3.2",
+    "eslint-config-next": "15.5.31",
     "prettier": "3.10.3",
     "tailwindcss": "4.1.7",
     "typescript": "5.8.3"
