@@ -178,3 +178,18 @@ export {
   type GenerateTeacherScheduleResult,
   type ValidateTeacherScheduleInput,
 } from "./teacher-schedule.ts";
+
+export {
+  DEFAULT_MAX_ITERATIONS,
+  DEFAULT_TIMEOUT_MS,
+  benchmarkSolverWorkflow,
+  createDeterministicSolverPort,
+  extractLockedCoursePlacements,
+  extractLockedExamAllocations,
+  extractLockedStudentTeams,
+  extractLockedTeacherAssignments,
+  solveWorkflow,
+  type SolveWorkflowOptions,
+  type SolveWorkflowResult,
+  type SolverBenchmarkMetrics,
+} from "./shared-solver.ts";
