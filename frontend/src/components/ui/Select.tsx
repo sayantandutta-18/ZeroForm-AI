@@ -1,4 +1,5 @@
 import { useId, type SelectHTMLAttributes } from "react";
+import { FormFieldWrapper } from "./FormFieldWrapper";
 
 export interface SelectOption {
   value: string;
@@ -21,6 +22,7 @@ export function Select({
   hint,
   error,
   id,
+  required = false,
   disabled = false,
   className = "",
   ...rest
@@ -32,12 +34,19 @@ export function Select({
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={selectId} className="block text-sm font-medium text-ink">
-        {label}
-      </label>
+    <FormFieldWrapper
+      fieldId={selectId}
+      label={label}
+      required={required}
+      hint={hint}
+      error={error}
+      hintId={hintId}
+      errorId={errorId}
+    >
       <select
         id={selectId}
+        required={required}
+        aria-required={required || undefined}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
@@ -57,16 +66,6 @@ export function Select({
           </option>
         ))}
       </select>
-      {error ? (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
-      {hint ? (
-        <p id={hintId} className="text-xs text-ink-muted">
-          {hint}
-        </p>
-      ) : null}
-    </div>
+    </FormFieldWrapper>
   );
 }

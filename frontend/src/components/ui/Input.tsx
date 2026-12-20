@@ -1,4 +1,5 @@
 import { useId, type InputHTMLAttributes } from "react";
+import { FormFieldWrapper } from "./FormFieldWrapper";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -11,6 +12,7 @@ export function Input({
   hint,
   error,
   id,
+  required = false,
   disabled = false,
   className = "",
   ...rest
@@ -22,12 +24,19 @@ export function Input({
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={inputId} className="block text-sm font-medium text-ink">
-        {label}
-      </label>
+    <FormFieldWrapper
+      fieldId={inputId}
+      label={label}
+      required={required}
+      hint={hint}
+      error={error}
+      hintId={hintId}
+      errorId={errorId}
+    >
       <input
         id={inputId}
+        required={required}
+        aria-required={required || undefined}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
@@ -36,16 +45,6 @@ export function Input({
         } ${className}`}
         {...rest}
       />
-      {error ? (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
-      {hint ? (
-        <p id={hintId} className="text-xs text-ink-muted">
-          {hint}
-        </p>
-      ) : null}
-    </div>
+    </FormFieldWrapper>
   );
 }
