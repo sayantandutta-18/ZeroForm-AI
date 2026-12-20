@@ -54,6 +54,9 @@ export function SharedWorkspaceLayout({ model }: SharedWorkspaceLayoutProps) {
 
       <WorkspaceActionToolbar
         workflow={model.workflow}
+        workspaceId={
+          model.workspace && !model.workspace.isSamplePreview ? model.workspace.id : undefined
+        }
         hasWorkspace={Boolean(model.workspace && !model.workspace.isSamplePreview)}
         isSamplePreview={Boolean(model.workspace?.isSamplePreview)}
         hasInputs={inputSummary.hasData}
@@ -65,7 +68,9 @@ export function SharedWorkspaceLayout({ model }: SharedWorkspaceLayoutProps) {
 
       <div className="grid gap-5 lg:grid-cols-12">
         {showLeftRail ? (
-          <div className={`space-y-5 ${showRightCanvas ? "lg:col-span-5" : "lg:col-span-12"}`}>
+          <div
+            className={`min-w-0 space-y-5 ${showRightCanvas ? "lg:col-span-5" : "lg:col-span-12"}`}
+          >
             {showInputs ? (
               <WorkspaceInputPanel workflow={model.workflow} summary={inputSummary} />
             ) : null}
@@ -76,7 +81,7 @@ export function SharedWorkspaceLayout({ model }: SharedWorkspaceLayoutProps) {
         ) : null}
 
         {showRightCanvas ? (
-          <div className={`space-y-5 ${showLeftRail ? "lg:col-span-7" : "lg:col-span-12"}`}>
+          <div className={`min-w-0 space-y-5 ${showLeftRail ? "lg:col-span-7" : "lg:col-span-12"}`}>
             {showResults ? (
               <WorkspaceResultsCanvas workflow={model.workflow} summary={resultsSummary} />
             ) : null}

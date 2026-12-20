@@ -8,7 +8,7 @@ import { isWorkspaceInputMode } from "@/lib/workspace-creation";
 import { AccessControlError, EntityNotFoundError } from "@/server/adapters";
 import { getWorkflowSeedPreset } from "@/server/seeds";
 import { createServerServices, ServiceError } from "@/server/services";
-import type { InputDataset, WorkflowKind } from "@/types";
+import type { InputDataset, WorkflowKind, WorkspaceVersion } from "@/types";
 
 interface WorkflowEntryLoaderProps {
   workflowId: WorkflowKind;
@@ -24,25 +24,25 @@ export async function WorkflowEntryLoader({ workflowId, searchParams }: Workflow
   const inputMode = isWorkspaceInputMode(rawInputMode) ? rawInputMode : undefined;
 
   let activeWorkspace: ActiveWorkspaceContext | null = null;
+  let versionHistory: WorkspaceVersion[] = [];
   let loadError: string | undefined;
 
   if (workspaceId) {
     try {
       const publicEnv = getPublicEnv();
       const services = createServerServices();
-      const record = await services.workspaces.getWorkspace(
-        {
-          principal: {
-            isAuthenticated: false,
-            isDemoMode: publicEnv.demoMode,
-          },
-          requestId: `page-load-${workflowId}`,
+      const ctx = {
+        principal: {
+          isAuthenticated: false,
+          isDemoMode: publicEnv.demoMode,
         },
-        workspaceId
-      );
+        requestId: `page-load-${workflowId}`,
+      };
+      const record = await services.workspaces.getWorkspace(ctx, workspaceId);
 
       if (record.workspace.workflowKind === workflowId) {
         const snapshot = record.currentVersionSnapshot;
+        versionHistory = await services.workspaces.listVersions(ctx, workspaceId);
         activeWorkspace = {
           id: record.workspace.id,
           title: record.workspace.title,
@@ -57,6 +57,7 @@ export async function WorkflowEntryLoader({ workflowId, searchParams }: Workflow
           constraints: snapshot?.constraints ?? [],
           schedule: snapshot?.schedule ?? null,
           validationReport: snapshot?.validationReport ?? null,
+          versionHistory,
         };
       } else {
         loadError = `Workspace "${record.workspace.title}" belongs to "${record.workspace.workflowKind}", not "${workflowId}".`;

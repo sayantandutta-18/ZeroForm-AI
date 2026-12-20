@@ -8,6 +8,7 @@ import type { WorkflowModuleDescriptor } from "@/types";
 
 interface WorkspaceActionToolbarProps {
   workflow: WorkflowModuleDescriptor;
+  workspaceId?: string;
   hasWorkspace: boolean;
   isSamplePreview: boolean;
   hasInputs: boolean;
@@ -27,6 +28,7 @@ const FILTER_OPTIONS: ReadonlyArray<{ id: WorkspacePanelFilter; label: string }>
 
 export function WorkspaceActionToolbar({
   workflow,
+  workspaceId,
   hasWorkspace,
   isSamplePreview,
   hasInputs,
@@ -74,6 +76,27 @@ export function WorkspaceActionToolbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={
+              workspaceId
+                ? `/workspace/imports?workflow=${workflow.id}&workspaceId=${encodeURIComponent(workspaceId)}`
+                : `/workspace/imports?workflow=${workflow.id}`
+            }
+            className="inline-flex h-8 items-center justify-center rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+          >
+            Import CSV
+          </Link>
+          <Link
+            href={
+              workspaceId
+                ? `/workspace/manual?workflow=${workflow.id}&workspaceId=${encodeURIComponent(workspaceId)}`
+                : `/workspace/manual?workflow=${workflow.id}`
+            }
+            className="inline-flex h-8 items-center justify-center rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+          >
+            Manual Entry
+          </Link>
+
           {!hasInputs && !isSamplePreview ? (
             <Link
               href={`${workflow.href}?sample=1`}

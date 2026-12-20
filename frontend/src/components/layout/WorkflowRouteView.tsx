@@ -1,4 +1,10 @@
-import { SharedWorkspaceLayout } from "@/components/workspace";
+import {
+  CbcsInteractiveWorkbench,
+  ExamSeatingInteractiveWorkbench,
+  SharedWorkspaceLayout,
+  StudentArrangementInteractiveWorkbench,
+  TeacherScheduleInteractiveWorkbench,
+} from "@/components/workspace";
 import type { WorkspaceInputMode } from "@/lib/workspace-creation";
 import type { WorkspaceShellModel } from "@/lib/workspace-layout";
 import type {
@@ -8,6 +14,7 @@ import type {
   PlanLifecycleState,
   ValidationReport,
   WorkflowModuleDescriptor,
+  WorkspaceVersion,
 } from "@/types";
 
 export interface ActiveWorkspaceContext {
@@ -24,6 +31,7 @@ export interface ActiveWorkspaceContext {
   constraints: readonly ConstraintRule[];
   schedule: GeneratedSchedule | null;
   validationReport: ValidationReport | null;
+  versionHistory?: readonly WorkspaceVersion[];
 }
 
 interface WorkflowRouteViewProps {
@@ -56,8 +64,37 @@ export function WorkflowRouteView({
     constraints: activeWorkspace?.constraints ?? [],
     schedule: activeWorkspace?.schedule ?? null,
     validationReport: activeWorkspace?.validationReport ?? null,
+    versionHistory: activeWorkspace?.versionHistory ?? [],
     loadError,
   };
+
+  if (
+    model.workflow.id === "course-planner" &&
+    model.workspace &&
+    !model.workspace.isSamplePreview
+  ) {
+    return <CbcsInteractiveWorkbench initialModel={model} />;
+  }
+
+  if (model.workflow.id === "exam-seating" && model.workspace && !model.workspace.isSamplePreview) {
+    return <ExamSeatingInteractiveWorkbench initialModel={model} />;
+  }
+
+  if (
+    model.workflow.id === "student-arrangement" &&
+    model.workspace &&
+    !model.workspace.isSamplePreview
+  ) {
+    return <StudentArrangementInteractiveWorkbench initialModel={model} />;
+  }
+
+  if (
+    model.workflow.id === "teacher-schedule" &&
+    model.workspace &&
+    !model.workspace.isSamplePreview
+  ) {
+    return <TeacherScheduleInteractiveWorkbench initialModel={model} />;
+  }
 
   return <SharedWorkspaceLayout model={model} />;
 }

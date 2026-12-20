@@ -16,6 +16,8 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { label: "Landing", href: "/", badge: "Public" },
   { label: "Workspace Overview", href: "/workspace", badge: "Hub" },
   { label: "Create Workspace", href: "/workspace/new", badge: "New" },
+  { label: "CSV Import", href: "/workspace/imports", badge: "CSV" },
+  { label: "Manual Entry", href: "/workspace/manual", badge: "Form" },
 ] as const;
 
 export const WORKFLOW_NAV_ITEMS: readonly NavItem[] = WORKFLOW_MODULES.map((workflow) => ({
@@ -28,6 +30,8 @@ const ROUTE_LABELS: Record<string, string> = {
   "/": "Home",
   "/workspace": "Workspace",
   "/workspace/new": "Create Workspace",
+  "/workspace/imports": "CSV Import",
+  "/workspace/manual": "Manual Entry",
   ...Object.fromEntries(WORKFLOW_MODULES.map((workflow) => [workflow.href, workflow.title])),
 };
 

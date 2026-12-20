@@ -8,13 +8,15 @@ const EXPECTED_ROUTE_DIRS = [
   "src/app",
   "src/app/workspace",
   "src/app/workspace/new",
+  "src/app/workspace/imports",
+  "src/app/workspace/manual",
   "src/app/workspace/course-planner",
   "src/app/workspace/student-arrangement",
   "src/app/workspace/exam-seating",
   "src/app/workspace/teacher-schedule",
 ];
 
-test("all CP-10/CP-15 routes have page.tsx and loading.tsx files", () => {
+test("all CP-10/CP-15/CP-41/CP-43 routes have page.tsx and loading.tsx files", () => {
   for (const dir of EXPECTED_ROUTE_DIRS) {
     assert.equal(
       fs.existsSync(path.resolve(process.cwd(), dir, "page.tsx")),
@@ -48,13 +50,15 @@ test("AppShell has no disabled placeholder navigation controls left in CP-10", (
   assert.equal(shellSource.includes("WORKFLOW_NAV_ITEMS"), true);
 });
 
-test("navigation items cover all 7 real routes with no duplicate hrefs", () => {
+test("navigation items cover all 9 real routes with no duplicate hrefs", () => {
   const allHrefs = [...PRIMARY_NAV_ITEMS, ...WORKFLOW_NAV_ITEMS].map((item) => item.href);
-  assert.equal(new Set(allHrefs).size, 7);
+  assert.equal(new Set(allHrefs).size, 9);
   assert.deepEqual(allHrefs, [
     "/",
     "/workspace",
     "/workspace/new",
+    "/workspace/imports",
+    "/workspace/manual",
     "/workspace/course-planner",
     "/workspace/student-arrangement",
     "/workspace/exam-seating",

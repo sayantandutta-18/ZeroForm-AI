@@ -1,4 +1,12 @@
+export { CbcsInteractiveWorkbench } from "./CbcsInteractiveWorkbench";
+export { ExamSeatingInteractiveWorkbench } from "./ExamSeatingInteractiveWorkbench";
+export { ExportPreviewDialog, WorkspaceExportBar } from "./ExportPreviewDialog";
 export { SharedWorkspaceLayout } from "./SharedWorkspaceLayout";
+export { StudentArrangementInteractiveWorkbench } from "./StudentArrangementInteractiveWorkbench";
+export { TeacherScheduleInteractiveWorkbench } from "./TeacherScheduleInteractiveWorkbench";
+export { UndoRedoAndHistoryPanel } from "./UndoRedoAndHistoryPanel";
+export { UnifiedResultCanvasFrame } from "./UnifiedResultCanvasFrame";
+export { WeeklyTimetableGrid } from "./WeeklyTimetableGrid";
 export { WorkspaceActionToolbar } from "./WorkspaceActionToolbar";
 export { WorkspaceConstraintPanel } from "./WorkspaceConstraintPanel";
 export { WorkspaceHeader } from "./WorkspaceHeader";

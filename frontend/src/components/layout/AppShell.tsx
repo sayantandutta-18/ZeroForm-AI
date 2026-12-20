@@ -123,7 +123,10 @@ export function AppShell({ appName, demoMode, children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-nav text-ink-inverse">
+      <header
+        data-print-hidden="true"
+        className="sticky top-0 z-30 border-b border-white/10 bg-nav text-ink-inverse"
+      >
         <div className="flex h-[var(--zf-topbar-height)] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button

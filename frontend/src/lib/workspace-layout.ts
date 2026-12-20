@@ -8,6 +8,7 @@ import type {
   ValidationReport,
   WorkflowKind,
   WorkflowModuleDescriptor,
+  WorkspaceVersion,
 } from "../types/index.ts";
 
 export type WorkspacePanelFilter = "all" | "inputs" | "constraints" | "results" | "validation";
@@ -31,6 +32,7 @@ export interface WorkspaceShellModel {
   constraints: readonly ConstraintRule[];
   schedule: GeneratedSchedule | null;
   validationReport: ValidationReport | null;
+  versionHistory?: readonly WorkspaceVersion[];
   loadError?: string;
 }
 

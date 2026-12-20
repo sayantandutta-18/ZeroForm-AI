@@ -95,3 +95,43 @@ export async function createWorkspaceAction(
     };
   }
 }
+
+export async function restoreWorkspaceVersionAction(input: {
+  workspaceId: string;
+  expectedVersion: number;
+  targetVersionNumber: number;
+}): Promise<{ ok: true; currentVersion: number; status: string } | { ok: false; message: string }> {
+  const publicEnv = getPublicEnv();
+  try {
+    const services = createServerServices();
+    const restored = await services.workspaces.restoreVersion(
+      {
+        principal: {
+          isAuthenticated: false,
+          isDemoMode: publicEnv.demoMode,
+        },
+        requestId: `action-restore-${Date.now()}`,
+      },
+      input.workspaceId,
+      {
+        expectedVersion: input.expectedVersion,
+        targetVersionNumber: input.targetVersionNumber,
+        reason: `Restored snapshot v${input.targetVersionNumber}`,
+      }
+    );
+
+    revalidatePath("/workspace");
+    revalidatePath(`/workspace/${restored.workspace.workflowKind}`);
+
+    return {
+      ok: true,
+      currentVersion: restored.workspace.currentVersion,
+      status: restored.workspace.status,
+    };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: false, message: "Unable to restore workspace version right now." };
+  }
+}
