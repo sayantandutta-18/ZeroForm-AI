@@ -104,3 +104,5 @@ export {
   type CbcsPrerequisiteRule,
   type CbcsStudentSelection,
 } from "./cbcs-model.ts";
+
+export { validateCbcsSchedule, type ValidateCbcsScheduleInput } from "./cbcs-validator.ts";
