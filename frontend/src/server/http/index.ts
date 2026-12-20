@@ -26,3 +26,5 @@ export { createWorkspaceConstraintHandlers } from "./constraint-handlers.ts";
 export { createWorkspaceExtractionHandlers } from "./extraction-handlers.ts";
 
 export { createWorkspaceValidationHandlers } from "./validation-handlers.ts";
+
+export { createWorkspaceGenerationHandlers } from "./generation-handlers.ts";

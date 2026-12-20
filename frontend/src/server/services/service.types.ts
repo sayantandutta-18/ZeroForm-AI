@@ -75,6 +75,7 @@ export interface SolverPort {
     versionNumber: number;
     dataset: InputDataset | null;
     constraints: readonly ConstraintRule[];
+    previousSchedule?: GeneratedSchedule | null;
     preserveLockedAssignments: boolean;
     maxIterations: number;
     timeoutMs: number;

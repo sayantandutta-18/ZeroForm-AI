@@ -56,7 +56,11 @@ export {
   type RuleInterpretationStatus,
 } from "./interpretation.service.ts";
 export { ValidationService, type WorkspaceValidationResult } from "./validation.service.ts";
-export { GenerationService } from "./generation.service.ts";
+export {
+  GenerationService,
+  type GenerationProgressSummary,
+  type WorkspaceGenerationResult,
+} from "./generation.service.ts";
 export { ExportService, type GeneratedExportArtifact } from "./export.service.ts";
 
 export interface ServerServicesContainer {
