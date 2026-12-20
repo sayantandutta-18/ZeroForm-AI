@@ -6,6 +6,14 @@
 
 export const SERVER_SERVICES_LAYER = "server-services" as const;
 
+export {
+  DEFAULT_AI_TIMEOUT_MS,
+  executeWithSafeRetry,
+  isRetryableServiceError,
+  runWithTimeout,
+  type SafeRetryOptions,
+} from "./runtime-guards.ts";
+
 import { getDefaultPersistenceAdapter, type PersistenceAdapter } from "../adapters/index.ts";
 import { getSafeEnvSummary, getServerEnv, type SafeEnvSummary } from "../env.ts";
 import { createWorkspaceRepository, type WorkspaceRepository } from "../repositories/index.ts";
@@ -81,6 +89,7 @@ export interface CreateServerServicesOptions {
   validatorPort?: ValidatorPort;
   aiInterpreter?: AiInterpreterPort;
   documentExtractor?: DocumentExtractorPort;
+  aiTimeoutMs?: number;
 }
 
 export function createServerServices(
@@ -95,8 +104,16 @@ export function createServerServices(
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
-    extractions: new DocumentExtractionService(repository, options.documentExtractor),
-    interpretation: new InterpretationService(repository, options.aiInterpreter),
+    extractions: new DocumentExtractionService(
+      repository,
+      options.documentExtractor,
+      options.aiTimeoutMs
+    ),
+    interpretation: new InterpretationService(
+      repository,
+      options.aiInterpreter,
+      options.aiTimeoutMs
+    ),
     validation: new ValidationService(repository, options.validatorPort),
     generation: new GenerationService(repository, options.solverPort),
     exports: new ExportService(repository),

@@ -15,12 +15,14 @@ import {
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+import { attachRateLimitHeaders, createApiRateLimiter, enforceApiRateLimit } from "./rate-limit.ts";
 import type { WorkspaceIdRouteContext, WorkspaceRouteDependencies } from "./workspace-handlers.ts";
 
 export function createWorkspaceConstraintHandlers(deps: WorkspaceRouteDependencies = {}) {
   const getServices =
     deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
   const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  const rateLimiter = deps.rateLimiter ?? createApiRateLimiter();
 
   async function extractWorkspaceId(routeContext: WorkspaceIdRouteContext): Promise<string> {
     const params = await routeContext.params;
@@ -33,33 +35,37 @@ export function createWorkspaceConstraintHandlers(deps: WorkspaceRouteDependenci
 
   const interpretPOST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "ai");
       const workspaceId = await extractWorkspaceId(routeContext);
       const body = await parseJsonBody(request, interpretConstraintRequestSchema);
       const result = await getServices().interpretation.interpretInstruction(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         workspaceId,
         body
       );
-      return apiSuccess(result, { requestId });
+      return attachRateLimitHeaders(apiSuccess(result, { requestId }), limitDecision);
     }
   );
 
   const confirmPOST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "mutation");
       const workspaceId = await extractWorkspaceId(routeContext);
       const body = await parseJsonBody(request, confirmConstraintRequestSchema);
       const result = await getServices().interpretation.confirmConstraint(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         workspaceId,
         body
       );
-      return apiSuccess(result, { requestId });
+      return attachRateLimitHeaders(apiSuccess(result, { requestId }), limitDecision);
     }
   );
 

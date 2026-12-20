@@ -14,12 +14,14 @@ import {
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+import { attachRateLimitHeaders, createApiRateLimiter, enforceApiRateLimit } from "./rate-limit.ts";
 import type { WorkspaceIdRouteContext, WorkspaceRouteDependencies } from "./workspace-handlers.ts";
 
 export function createWorkspaceGenerationHandlers(deps: WorkspaceRouteDependencies = {}) {
   const getServices =
     deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
   const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  const rateLimiter = deps.rateLimiter ?? createApiRateLimiter();
 
   async function extractWorkspaceId(routeContext: WorkspaceIdRouteContext): Promise<string> {
     const params = await routeContext.params;
@@ -32,29 +34,34 @@ export function createWorkspaceGenerationHandlers(deps: WorkspaceRouteDependenci
 
   const POST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "generation");
       const workspaceId = await extractWorkspaceId(routeContext);
       const body = await parseJsonBody(request, generateScheduleRequestSchema);
       const result = await getServices().generation.generateScheduleResult(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         workspaceId,
         body
       );
 
-      return apiSuccess(
-        {
-          workspaceId: result.workspaceId,
-          workspaceVersion: result.workspaceVersion,
-          status: result.status,
-          generationStatus: result.generationStatus,
-          progress: result.progress,
-          schedule: result.schedule,
-          validationReport: result.validationReport,
-          warnings: result.warnings,
-        },
-        { requestId }
+      return attachRateLimitHeaders(
+        apiSuccess(
+          {
+            workspaceId: result.workspaceId,
+            workspaceVersion: result.workspaceVersion,
+            status: result.status,
+            generationStatus: result.generationStatus,
+            progress: result.progress,
+            schedule: result.schedule,
+            validationReport: result.validationReport,
+            warnings: result.warnings,
+          },
+          { requestId }
+        ),
+        limitDecision
       );
     }
   );

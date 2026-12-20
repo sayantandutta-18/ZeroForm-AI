@@ -16,6 +16,7 @@ import {
   resolveRequestPrincipal,
   withApiRoute,
 } from "./api-response.ts";
+import { attachRateLimitHeaders, createApiRateLimiter, enforceApiRateLimit } from "./rate-limit.ts";
 import type { WorkspaceIdRouteContext, WorkspaceRouteDependencies } from "./workspace-handlers.ts";
 
 const exportQuerySchema = z.strictObject({
@@ -28,6 +29,7 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
   const getServices =
     deps.getServices ?? (() => createServerServices(deps.adapter ? { adapter: deps.adapter } : {}));
   const resolvePrincipal = deps.resolvePrincipal ?? resolveRequestPrincipal;
+  const rateLimiter = deps.rateLimiter ?? createApiRateLimiter();
 
   async function extractWorkspaceId(routeContext: WorkspaceIdRouteContext): Promise<string> {
     const params = await routeContext.params;
@@ -40,22 +42,26 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
 
   const POST = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "mutation");
       const workspaceId = await extractWorkspaceId(routeContext);
       const body = await parseJsonBody(request, createExportRequestSchema);
       const artifact = await getServices().exports.exportWorkspace(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         workspaceId,
         body
       );
-      return apiSuccess(artifact, { requestId });
+      return attachRateLimitHeaders(apiSuccess(artifact, { requestId }), limitDecision);
     }
   );
 
   const GET = withApiRoute<WorkspaceIdRouteContext>(
     async ({ request, requestId, routeContext }) => {
+      const principal = resolvePrincipal(request);
+      const limitDecision = enforceApiRateLimit(rateLimiter, request, principal, "read");
       const workspaceId = await extractWorkspaceId(routeContext);
       const url = new URL(request.url);
       const rawQuery = Object.fromEntries(url.searchParams.entries());
@@ -66,7 +72,7 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
 
       const artifact = await getServices().exports.exportWorkspace(
         {
-          principal: resolvePrincipal(request),
+          principal,
           requestId,
         },
         workspaceId,
@@ -79,7 +85,7 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
       const shouldDownload =
         parsedQuery.data.download === "true" || parsedQuery.data.download === "1";
       if (!shouldDownload) {
-        return apiSuccess(artifact, { requestId });
+        return attachRateLimitHeaders(apiSuccess(artifact, { requestId }), limitDecision);
       }
 
       const safeFileName = artifact.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -88,16 +94,19 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
           ? `inline; filename="${safeFileName}"`
           : `attachment; filename="${safeFileName}"`;
 
-      return new Response(artifact.content, {
-        status: 200,
-        headers: {
-          "content-type": artifact.mimeType,
-          "content-disposition": disposition,
-          "x-content-type-options": "nosniff",
-          "cache-control": "no-store",
-          "x-request-id": requestId,
-        },
-      });
+      return attachRateLimitHeaders(
+        new Response(artifact.content, {
+          status: 200,
+          headers: {
+            "content-type": artifact.mimeType,
+            "content-disposition": disposition,
+            "x-content-type-options": "nosniff",
+            "cache-control": "no-store",
+            "x-request-id": requestId,
+          },
+        }),
+        limitDecision
+      );
     }
   );
 

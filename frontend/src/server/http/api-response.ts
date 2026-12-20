@@ -99,23 +99,28 @@ export function apiError(
   });
 }
 
+export function assertRequestSizeWithinLimit(request: Request, maxBytes: number): void {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (!contentLengthHeader) {
+    return;
+  }
+  const declaredLength = Number(contentLengthHeader);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new ServiceError(
+      "FILE_TOO_LARGE",
+      413,
+      `Request payload exceeds maximum allowed size of ${maxBytes} bytes.`
+    );
+  }
+}
+
 export async function parseJsonBody<TData>(
   request: Request,
   schema: z.ZodType<TData>,
   options: { maxBytes?: number } = {}
 ): Promise<TData> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_JSON_BYTES;
-  const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader) {
-    const declaredLength = Number(contentLengthHeader);
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      throw new ServiceError(
-        "FILE_TOO_LARGE",
-        413,
-        `Request payload exceeds maximum allowed size of ${maxBytes} bytes.`
-      );
-    }
-  }
+  assertRequestSizeWithinLimit(request, maxBytes);
 
   let rawText: string;
   try {
@@ -167,6 +172,7 @@ export function handleApiError(error: unknown, requestId: string): Response {
     requestId,
     status: mapped.statusCode,
     details: mapped.details,
+    headers: mapped.headers,
   });
 }
 
