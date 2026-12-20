@@ -14,7 +14,14 @@ export {
   type SafeRetryOptions,
 } from "./runtime-guards.ts";
 
-import { getDefaultPersistenceAdapter, type PersistenceAdapter } from "../adapters/index.ts";
+import {
+  createAiProviderAdapter,
+  getDefaultPersistenceAdapter,
+  getSafeAiProviderStatus,
+  type AiModelAdapter,
+  type AiProviderStatus,
+  type PersistenceAdapter,
+} from "../adapters/index.ts";
 import { getSafeEnvSummary, getServerEnv, type SafeEnvSummary } from "../env.ts";
 import { createWorkspaceRepository, type WorkspaceRepository } from "../repositories/index.ts";
 import { ExportService } from "./export.service.ts";
@@ -78,6 +85,8 @@ export { ExportService, type GeneratedExportArtifact } from "./export.service.ts
 
 export interface ServerServicesContainer {
   envSummary: SafeEnvSummary;
+  aiStatus: AiProviderStatus;
+  aiAdapter: AiModelAdapter;
   repository: WorkspaceRepository;
   workspaces: WorkspaceService;
   imports: ImportService;
@@ -92,6 +101,7 @@ export interface CreateServerServicesOptions {
   adapter?: PersistenceAdapter;
   solverPort?: SolverPort;
   validatorPort?: ValidatorPort;
+  aiAdapter?: AiModelAdapter;
   aiInterpreter?: AiInterpreterPort;
   documentExtractor?: DocumentExtractorPort;
   aiTimeoutMs?: number;
@@ -103,9 +113,13 @@ export function createServerServices(
   const envSummary = getSafeEnvSummary(getServerEnv());
   const adapter = options.adapter ?? getDefaultPersistenceAdapter();
   const repository = createWorkspaceRepository(adapter);
+  const aiAdapter = options.aiAdapter ?? createAiProviderAdapter();
+  const aiStatus = getSafeAiProviderStatus(aiAdapter);
 
   return {
     envSummary,
+    aiStatus,
+    aiAdapter,
     repository,
     workspaces: new WorkspaceService(repository),
     imports: new ImportService(repository),
