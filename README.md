@@ -4,8 +4,16 @@ Multimodal Academic & Campus Operations Workspace (`CBCS Course Planner`, `Stude
 
 ## Repository Structure
 
-- `frontend/` — Next.js App Router, React, TypeScript, and Tailwind CSS application
-- `backend/` — Reserved for backend service/module files
+- `frontend/` — Next.js App Router, React, TypeScript, and Tailwind CSS application:
+  - `frontend/src/app/` — App Router pages, layouts, and API Route Handlers (`api/`)
+  - `frontend/src/components/` — Reusable UI primitives (`ui/`) and shared shell (`layout/`)
+  - `frontend/src/features/` — Workflow & canvas feature modules (`course-planner/`, `student-arrangement/`, `exam-seating/`, `teacher-schedule/`, `imports/`, `canvas/`)
+  - `frontend/src/server/` — Server-only orchestration (`services/`), deterministic engine (`solver/`), and DB/AI adapters (`adapters/`)
+  - `frontend/src/schemas/` — Validation schemas
+  - `frontend/src/types/` — Shared TypeScript domain contracts
+  - `frontend/src/lib/` — Environment contracts (`env.public.ts`, `env.server.ts`) and shared utilities
+  - `frontend/tests/` — Automated unit, env, and import-boundary tests
+- `backend/` — Reserved for standalone backend workers/services if extracted later (see [`backend/README.md`](backend/README.md))
 - `docs/` — Product, architecture, security, and 91-checkpoint execution roadmap
 
 ## Required Runtime & Package Manager
