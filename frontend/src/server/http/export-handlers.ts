@@ -94,6 +94,11 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
           ? `inline; filename="${safeFileName}"`
           : `attachment; filename="${safeFileName}"`;
 
+      const csp =
+        artifact.format === "print"
+          ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+          : "default-src 'none'; frame-ancestors 'none'";
+
       return attachRateLimitHeaders(
         new Response(artifact.content, {
           status: 200,
@@ -101,6 +106,9 @@ export function createWorkspaceExportHandlers(deps: WorkspaceRouteDependencies =
             "content-type": artifact.mimeType,
             "content-disposition": disposition,
             "x-content-type-options": "nosniff",
+            "x-frame-options": "DENY",
+            "referrer-policy": "no-referrer",
+            "content-security-policy": csp,
             "cache-control": "no-store",
             "x-request-id": requestId,
           },
