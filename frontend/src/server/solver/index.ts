@@ -113,3 +113,18 @@ export {
   type GenerateCbcsScheduleOptions,
   type GenerateCbcsScheduleResult,
 } from "./cbcs-generator.ts";
+
+export {
+  areSeatsOrthogonallyAdjacent,
+  buildExamSeatingModel,
+  createSampleExamSeatingInput,
+  doesSeatPairViolateGap,
+  isSeatUsable,
+  makeSeatCoordinateKey,
+  validateExamSeatingModel,
+  type ExamModelIssue,
+  type ExamModelIssueCode,
+  type ExamModelValidationResult,
+  type ExamRoomSummary,
+  type ExamSeatingModel,
+} from "./exam-model.ts";
